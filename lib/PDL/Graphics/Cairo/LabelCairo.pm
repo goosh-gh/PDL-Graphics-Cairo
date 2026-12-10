@@ -2,16 +2,16 @@ package PDL::Graphics::Cairo::LabelCairo;
 # ============================================================================
 # PDL::Graphics::Cairo::LabelCairo
 #   電極ラベルの Helvetica アウトラインを cairo(text_path)で取り、
-#   LabelGeom(検証済み・PDL 非依存)へ渡して「焼き込み塗り面テキスト」の
-#   world 三角(scene->{labels3d})を作る。
+#   LabelGeom で三角形に分けて、GS3D のエクスポート(.obj / .usda)に入れる
+#   「焼き込み塗り面テキスト」の world 三角(scene->{labels3d})を作る。
 #
-#   ※ 本モジュールは cairo(Perl Cairo バインディング)と Helvetica フォントに
-#     依存するため、ヘッドレス CI では検証していない(Mac 実機で確認する層)。
-#     三角化・配置・OBJ/USDA 出力側(LabelGeom / SceneExport)は検証済み。
+#   既定の配置は radial: 各ラベルを、頭中心 → 電極の外向き法線に垂直な面に置く。
+#   外から見て鏡像にならず(right × up = 外向き法線)、文字の上は +Z(頭頂)側。
+#   mode => 'camera' と right / up を渡すと、その基底の平面に置く。
 #
-#   giza-server はラベルを画面 2D に貼る(常に正面=ビルボード)。静的ファイルは
-#   ビルボードを保持できないので、エクスポート時のカメラ基底(right,up)へ
-#   焼き込む=その角度では画面と一致、回すとモデルと一緒に回る。
+#   本モジュールは Perl Cairo バインディングと Helvetica フォントに依存するため、
+#   t/ のヘッドレス検証には含めていない。三角化・配置・OBJ/USDA 出力側
+#   (LabelGeom / SceneExport)は t/33・t/34 で検証している。
 # ============================================================================
 use strict;
 use warnings;
@@ -20,9 +20,10 @@ use PDL::Graphics::Cairo::LabelGeom qw(tessellate_text billboard_tris);
 
 
 # ----------------------------------------------------------------------------
-# text_to_contours($text, %opt) -> \@contours
+# text_to_contours($text, %opt) -> { contours => \@contours, width => $w, height => $h }
 #   cairo で $text を "Helvetica" の塗りパスにし、平坦化して閉輪郭の配列へ。
-#   輪郭 = [[x,y],...](y-up・mm)。opt: font(既定 Helvetica), size_mm(既定 6)。
+#   輪郭 = [[x,y],...](y-up・mm)。width / height は cairo の text_extents の値。
+#   opt: font(既定 Helvetica), size_mm(既定 6)。
 #   セット(outer/hole の判定)は LabelGeom::tessellate_text が包含関係で行う。
 # ----------------------------------------------------------------------------
 sub text_to_contours {
@@ -85,16 +86,16 @@ sub _cross { my($a,$b)=@_;
 # ----------------------------------------------------------------------------
 # electrode_labels_to_geom(%args) -> \@labels3d   ([{ tris=>..., color=>... }])
 #   %args:
-#     labels => \@str          電極ラベル(scene->{labels})
-#     points => \@[x,y,z]      電極 world 座標(mm)。labels と同順・同数
-#     right  => [rx,ry,rz]     カメラ基底(単位・直交)。GS3D の現在回転から
-#     up     => [ux,uy,uz]
-#     size_mm=> 6              文字の大きさ(cap 目安)
-#     color  => [1,1,0.78]     ラベル色(giza の 255,255,200 相当)
-#     font   => 'Helvetica'
-#     anchor => 'center'       'center' | 'left'
-#     off_r  => 0, off_u => 0  電極からの平面内オフセット(mm。right/up 方向)
-#   各ラベルを個別 tessellate → billboard 配置して labels3d を作る。
+#     labels     => \@str          電極ラベル(scene->{labels})
+#     points     => \@[x,y,z]      電極 world 座標(mm)。labels と同順・同数
+#     size_mm    => 8              文字の大きさ
+#     color      => [1,1,0.78]     ラベル色
+#     font       => 'Helvetica'
+#     mode       => 'radial'       'radial' | 'camera'
+#     center     => [x,y,z]        radial の頭中心。省略時は points の重心
+#     offset_out => 6              radial で電極から外向きに浮かせる距離(mm)
+#     right, up  => [x,y,z]        camera モードの基底(単位・直交)
+#   各ラベルを個別に tessellate し、電極の外側に文字の中心が来るように置く。
 # ----------------------------------------------------------------------------
 sub electrode_labels_to_geom {
     my (%a) = @_;
@@ -162,46 +163,30 @@ __END__
 
 =encoding utf-8
 
-=head1 GS3D への組み込み(opt-in・export 経路を壊さない)
+=head1 GS3D での使われ方
 
-Driver::GS3D の _export_scene で、書き出し直前に(fine 化の後)以下を行う。
-$self->{export_labels} が真のときだけ動き、失敗しても eval で握って
-mesh+電極の書き出しは必ず通す(ラベルが出ないだけ)。
+Driver::GS3D の C<_export_scene> が、書き出しの直前に電極ラベルと picked seed の
+ラベル(C<N:label>)を C<electrode_labels_to_geom>(radial)で作り、
+C<scene-E<gt>{labels3d}> に入れる。シーンに labels か seeds があれば有効で、
+C<$self-E<gt>{export_labels} = 0> で止められる。文字の大きさは
+C<$self-E<gt>{export_label_size}>(mm、既定 6)。cairo か Helvetica が使えずに
+失敗しても eval で握り、メッシュと電極は書き出す。
 
-    if ($self->{export_labels} && $self->{scene}{labels} && $self->{scene}{points}) {
-        eval {
-            require PDL::Graphics::Cairo::LabelCairo;
+=head1 確認済み
 
-            # --- エクスポート時のカメラ基底(現在の回転 $rot から) ---
-            # 画面 +x に対応する world 方向 = right、画面 +y(上) = up。
-            # 投影の符号規約は実機で1度だけ確認し、鏡像/上下逆なら符号反転。
-            my $rot = $self->{rot};                 # 3x3 回転(PDL)
-            my @R = $rot->slice("(0),:")->list;     # row0 -> right
-            my @U = $rot->slice("(1),:")->list;     # row1 -> up(必要なら map { -$_ })
+Mac(cairo のフォントバックエンド atsui)、2026-12-09〜10:
 
-            my @pts = map { [ $self->{scene}{points}->slice(":,($_)")->list ] }
-                      0 .. $self->{scene}{points}->dim(1)-1;   # [x,y,z] の配列へ
+=over
 
-            $self->{scene}{labels3d} = PDL::Graphics::Cairo::LabelCairo::electrode_labels_to_geom(
-                labels  => $self->{scene}{labels},
-                points  => \@pts,
-                right   => \@R,
-                up      => \@U,
-                size_mm => $self->{export_label_size} // 6,
-                color   => [1, 1, 0.78],
-            );
-            1;
-        } or warn "[GS3D export] label geom skipped: $@";
-    }
+=item * C<select_font_face('Helvetica')> は Helvetica.ttc に解決される
+(送り幅が Helvetica の AFM と一致)。
 
-実機で確認する2点:
-  (1) select_font_face('Helvetica') が実際に Helvetica に解決されるか
-      (cairo が fontconfig 経由だと代替になることがある。CoreText/quartz
-      バックエンドならそのまま)。
-  (2) 文字が鏡像/上下逆でないか。逆なら up を map { -$_ } @U、または
-      right を反転(投影の符号規約に合わせる)。
+=item * C<text_to_contours> の輪郭と C<label_to_world_tris> の三角形は、
+カメラ基底 4 通りで正立('F' で判定)。三角形の表はすべて視点側を向く。
 
-points の取り出し方($scene->{points} の軸順)は実データに合わせて微調整。
-verts と同じ (N,3) なら上の slice(":,($_)") で [x,y,z] になる。
+=item * giza-server から書き出した .usda を Keynote で読み込み、回して見て、
+ラベルの向きに問題がない。
+
+=back
 
 =cut

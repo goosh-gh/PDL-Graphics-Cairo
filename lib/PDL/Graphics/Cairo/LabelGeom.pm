@@ -1,19 +1,15 @@
 package PDL::Graphics::Cairo::LabelGeom;
 # ============================================================================
 # PDL::Graphics::Cairo::LabelGeom
-#   電極ラベルを「エクスポート時のカメラ向きに焼き込んだ塗り面テキスト」として
-#   出すための幾何ユーティリティ(PDL 非依存・純 Perl・ヘッドレス検証可)。
-#
-#   giza-server はラベルを画面 2D に貼り付ける(常に正面=ビルボード)が、静的な
-#   .obj/.usda では「常にカメラを向く」を保持できない。そこでエクスポート時の
-#   カメラ基底(right,up)を使い、各ラベルの 2D アウトライン(cairo text_path で
-#   得た Helvetica グリフ)をその平面に配置=その角度では画面と一致する。
+#   電極ラベルを .obj/.usda に「焼き込み塗り面テキスト」として出すための
+#   幾何ユーティリティ(PDL 非依存・純 Perl・ヘッドレス検証可)。
 #
 #   本モジュールが担うのは環境非依存の2つ:
 #     * tessellate(\@contours)     穴あき多角形 → 三角形(earcut)
-#     * billboard_tris(...)        2D 三角 → カメラ平面上のワールド三角
-#   グリフの 2D アウトライン抽出(Helvetica)は cairo に依存するため Mac 側で
-#   行い、その contours を tessellate に渡す(下記 SYNOPSIS)。
+#     * billboard_tris(...)        2D 三角 → 基底(right, up)の平面上のワールド三角
+#   グリフの 2D アウトライン抽出(Helvetica)は cairo に依存するため
+#   LabelCairo::text_to_contours が行う(下記 SYNOPSIS)。基底の決め方
+#   (radial / camera)は LabelCairo::electrode_labels_to_geom にある。
 #
 #   contours 形式: 各輪郭は [[x,y],[x,y],...](閉路。最後に始点を繰り返さない)。
 #   1グリフ = 最大面積の輪郭を outer、その内側に含まれる輪郭を hole とみなす
@@ -322,35 +318,19 @@ __END__
 
 =encoding utf-8
 
-=head1 SYNOPSIS (Mac 側: cairo で Helvetica アウトライン抽出 → 本モジュールで配置)
+=head1 SYNOPSIS
 
-    use Cairo;
-    use PDL::Graphics::Cairo::LabelGeom qw(label_to_world_tris);
+    use PDL::Graphics::Cairo::LabelCairo ();
+    use PDL::Graphics::Cairo::LabelGeom qw(tessellate_text billboard_tris);
 
-    # 1) cairo に "Helvetica" で text_path を積み、パスを contours に落とす
-    my $surf = Cairo::ImageSurface->create('argb32', 1, 1);
-    my $cr   = Cairo::Context->create($surf);
-    $cr->select_font_face('Helvetica', 'normal', 'normal');
-    $cr->set_font_size($cap_mm);          # mm を単位に使う(後でスケール調整可)
-    $cr->new_path; $cr->move_to(0,0);
-    $cr->text_path($label_text);          # 例 'Cz'
-    my $path = $cr->copy_path_flat;       # ベジエを線分に平坦化
+    # Helvetica のアウトライン(y-up・mm)
+    my $r = PDL::Graphics::Cairo::LabelCairo::text_to_contours('Cz', size_mm => 6);
 
-    # 2) path -> contours (move_to で新輪郭、line_to で点、close_path で確定)
-    #    cairo の y は下向きなので y を反転して y-up の mm 平面にする
-    my (@contours, @cur);
-    for my $seg (@{ $path->{path} }) {
-        if    ($seg->{type} eq 'move-to') { push @contours, [@cur] if @cur; @cur = ([$seg->{points}[0][0], -$seg->{points}[0][1]]); }
-        elsif ($seg->{type} eq 'line-to') { push @cur, [$seg->{points}[0][0], -$seg->{points}[0][1]]; }
-        elsif ($seg->{type} eq 'close-path') { push @contours, [@cur] if @cur; @cur = (); }
-    }
-    push @contours, [@cur] if @cur;
-
-    # 3) カメラ基底(エクスポート時の回転から)で電極位置へ配置
-    my $tris = label_to_world_tris(\@contours, [$ex,$ey,$ez], $right, $up);
+    # グリフごとに三角形に分け、基底 (right, up) の平面に原点 $origin を基準に置く
+    my $tris = billboard_tris(tessellate_text($r->{contours}), $origin, $right, $up);
     #    -> SceneExport の scene->{labels3d} に { tris=>$tris, color=>[r,g,b] } で渡す
 
-グリフを個別に扱う場合は 1グリフずつ text_path→contours→tessellate し、
-x 送り(advance)分だけ平行移動して連結する。
+電極ラベルをまとめて作るときは
+C<PDL::Graphics::Cairo::LabelCairo::electrode_labels_to_geom> を使う。
 
 =cut
