@@ -576,57 +576,47 @@ sub specgram {
     } else {
         $win = ones($NFFT);
     }
-    my $win_norm = ($win * $win)->sum->sqrt->at(0);
+    my $win_norm = ($win * $win)->sum->sqrt->sclr;
     $win_norm = 1 if $win_norm == 0;
 
-    # STFT: compute power spectrum for each frame
     my $nfreqs = $sides eq 'onesided' ? int($NFFT/2) + 1 : $NFFT;
 
-    # Build spectrogram matrix: [nfreqs x nframes]
-    my $spec = zeroes($nfreqs, $nframes);
+    # All frames at once as (NFFT, nframes): frame f is x[f*step .. f*step+NFFT-1].
+    my $idx  = sequence(indx, $NFFT) + (sequence(indx, $nframes) * $step)->dummy(0);
+    my $segs = $x->index($idx)->double->copy;
 
-    for my $fi (0 .. $nframes - 1) {
-        my $start = $fi * $step;
-        my $seg   = $x->slice("$start:" . ($start + $NFFT - 1))->copy;
+    $segs -= $segs->average->dummy(0) if $detrend eq 'mean';
+    $segs *= $win;
 
-        # Detrend
-        if ($detrend eq 'mean') {
-            $seg -= $seg->avg;
+    # FFT along dim 0, broadcast over the frames. PDL::FFTDispatcher when it is
+    # installed (PDL::PocketFFT by default): for some lengths, e.g. 157464 =
+    # 2^3 * 3^9, PDL::FFT returns a wrong spectrum (Linux) or aborts the
+    # process (macOS), see PDL::FFTDispatcher::fft_ok.
+    my $re = $segs->copy;
+    my $im = zeroes(double, $NFFT, $nframes);
+    eval {
+        if (eval { require PDL::FFTDispatcher; 1 }) {
+            PDL::FFTDispatcher::fft_inplace($re, $im);
+        } else {
+            require PDL::FFT;
+            PDL::FFT::fft($re, $im);
         }
+        1;
+    } or do {
+        # Fallback: the DFT as one matrix product (cos/sin matrices are symmetric)
+        my $kn  = sequence($NFFT) * sequence($NFFT)->dummy(0);
+        my $ang = -2 * 3.14159265358979 * $kn / $NFFT;
+        $re = $segs x cos($ang);
+        $im = $segs x sin($ang);
+    };
 
-        # Apply window
-        $seg *= $win;
+    # Power spectrum: [nfreqs x nframes]
+    my $spec = (($re * $re + $im * $im) / ($win_norm * $win_norm))
+                 ->slice('0:' . ($nfreqs - 1) . ',:')->copy;
 
-        # FFT using PDL::FFT
-        my $re = $seg->copy->double;
-        my $im = zeroes($NFFT)->double;
-        eval { require PDL::FFT; PDL::FFT::fft($re, $im) };
-        if ($@) {
-            # Fallback: DFT (slow but always available)
-            my $re2 = zeroes($NFFT)->double;
-            my $im2 = zeroes($NFFT)->double;
-            for my $k (0 .. $NFFT-1) {
-                for my $n (0 .. $NFFT-1) {
-                    my $angle = -2 * 3.14159265358979 * $k * $n / $NFFT;
-                    $re2->set($k, $re2->at($k) + $seg->at($n) * cos($angle));
-                    $im2->set($k, $im2->at($k) + $seg->at($n) * sin($angle));
-                }
-            }
-            $re = $re2; $im = $im2;
-        }
-
-        # Power spectrum
-        my $power = ($re * $re + $im * $im) / ($win_norm * $win_norm);
-        my $pslice = $power->slice("0:" . ($nfreqs - 1));
-
-        # Double non-DC/Nyquist bins for onesided
-        if ($sides eq 'onesided') {
-            $pslice->slice("1:" . ($nfreqs - 2)) *= 2
-                if $nfreqs > 2;
-        }
-
-        $spec->slice(":,$fi") .= $pslice;
-    }
+    # Double non-DC/Nyquist bins for onesided
+    $spec->slice('1:' . ($nfreqs - 2) . ',:') *= 2
+        if $sides eq 'onesided' && $nfreqs > 2;
 
     # Convert to dB
     if ($scale eq 'dB') {
@@ -634,13 +624,13 @@ sub specgram {
     }
 
     # Compute time and frequency axes
-    my @times = map { ($_ * $step + $NFFT/2) / $Fs } 0..$nframes-1;
-    my @freqs = $sides eq 'onesided'
-        ? map { $_ * $Fs / $NFFT } 0..$nfreqs-1
-        : map { (($_ <= $NFFT/2) ? $_ : $_ - $NFFT) * $Fs / $NFFT } 0..$nfreqs-1;
+    my @times = ((sequence($nframes) * $step + $NFFT/2) / $Fs)->list;
+    my $k     = sequence($nfreqs);
+    $k->where($k > $NFFT/2) -= $NFFT if $sides ne 'onesided';
+    my @freqs = ($k * $Fs / $NFFT)->list;
 
-    my $vmin = $opt{vmin} // $spec->min->at(0);
-    my $vmax = $opt{vmax} // $spec->max->at(0);
+    my $vmin = $opt{vmin} // $spec->min->sclr;
+    my $vmax = $opt{vmax} // $spec->max->sclr;
 
     push @{ $self->_queue }, {
         type  => 'specgram',

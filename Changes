@@ -51,6 +51,20 @@ Revision history for PDL-Graphics-Cairo
     The bytes sent are the same. The projection kept for hover and pick is
     held as ndarrays, and the nearest visible vertex is found with
     minimum_ind, in line mode too. (t/69)
+  - specgram computes all frames at once: the frames are gathered into one
+    (NFFT, nframes) ndarray with index(), and the detrend, the window and
+    PDL::FFT run over all of them in one call. It sliced and transformed
+    each frame in a Perl loop. The spectrum is bit-identical; a 300,000
+    sample signal with NFFT 256 takes 0.03 s instead of 0.09 s. If PDL::FFT
+    dies, the DFT is one matrix product instead of a loop over every
+    element. (t/72)
+  - specgram transforms with PDL::FFTDispatcher (PDL::PocketFFT by
+    default) when it is installed, and with PDL::FFT otherwise. For some
+    lengths PDL::FFT returns a wrong spectrum on Linux and aborts the
+    process on macOS (factor[] overflows in fftn.c); the smallest 2^a 3^b
+    5^c one is 157464 = 2^3 * 3^9. The power differs from PDL::FFT's by at
+    most 2e-15 of its maximum; the example figures are byte-identical.
+    (t/72)
 
 0.43  2026-10-19
   - twinx: the right label (set_right_ylabel, or the twin's ylabel) is
