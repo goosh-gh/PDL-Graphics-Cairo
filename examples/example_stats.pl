@@ -5,9 +5,6 @@
 # Run from PDL-Graphics-Cairo/ root:
 #   perl -I./lib examples/example_stats.pl
 #
-# Requirements:
-#   PDL::Stats  (cpan PDL::Stats  or  apt install libpdl-stats-perl)
-#
 # Output:
 #   Interactive display via gnuplot (aqua / x11 / wxt auto-detected)
 #   Pass terminal as argument: perl example_stats.pl aqua
@@ -16,7 +13,6 @@
 use strict;
 use warnings;
 use PDL;
-use PDL::Stats::Basic;
 use PDL::Graphics::Cairo qw(figure subplots);
 
 srand(42);

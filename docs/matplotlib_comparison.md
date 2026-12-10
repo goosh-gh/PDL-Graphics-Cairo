@@ -161,7 +161,8 @@ PDL            (array operations)
 
 # Optional
 gnuplot        (interactive display)
-PDL::Stats     (boxplot, violinplot, errorbar_stats)
+PDL::Stats     (used for the standard deviation and standard error of the
+               statistics plots when installed; they work without it)
 ```
 
 Install:

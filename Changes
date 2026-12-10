@@ -65,6 +65,37 @@ Revision history for PDL-Graphics-Cairo
     5^c one is 157464 = 2^3 * 3^9. The power differs from PDL::FFT's by at
     most 2e-15 of its maximum; the example figures are byte-identical.
     (t/72)
+  - hist_kde and violinplot compute the kernel density over all data
+    points at once (Axes::_kde_sum, in chunks of at most 1,000,000
+    elements) instead of adding one data point at a time in a Perl loop.
+    For 100,000 points violinplot with 3 groups takes 0.58 s instead of
+    3.5 s. The density is bit-identical up to 5,000 points (200 grid
+    points) and differs by rounding (about 1e-14) above; the example
+    figures are byte-identical. (t/73)
+  - hist (histogram) bins and counts the data with PDL operations; it
+    copied the data into a Perl list and counted one value at a time.
+    3,000,000 points take 0.04 s instead of 17 s. For double data the
+    edges and counts are the same. The range and the bin width are now
+    computed as Perl numbers: for integer data the bin width was truncated
+    to an integer (0..25 in 7 bins had width 3 and edges ending at 21) and
+    density => 1 gave all zeros. For float data the edges and the density
+    are computed in double precision. With bins => 1 the counts are a
+    1-element 1-D ndarray. (t/74)
+  - Every standard deviation in the statistics plots is the sample
+    standard deviation, divided by N-1 (as R's sd(), Excel's STDEV.S and
+    MATLAB's std): errorbar_stats type => 'sd', the KDE bandwidth of
+    hist_kde and violinplot, and the qqplot line. errorbar_stats 'sd' and
+    the violinplot bandwidth divided by N, while 'sem' and 'ci95' used N-1;
+    the 'sd' bars are longer by sqrt(N/(N-1)) (5% for N = 10), and the
+    KDE of small groups is slightly wider. (t/61, t/73)
+  - errorbar_stats, boxplot and violinplot no longer require PDL::Stats.
+    When PDL::Stats::Basic is installed its stdv_unbiased and se are used,
+    otherwise the same values are computed from the mean and the sum of
+    squares. (t/61, t/75)
+  - violin is another name for violinplot. The old violin died on a
+    method that does not exist (->stddev) and had no renderer, so it never
+    drew. violinplot accepts positions as an ndarray, widths as well as
+    width, and one 1-D ndarray as a single group.
 
 0.43  2026-10-19
   - twinx: the right label (set_right_ylabel, or the twin's ylabel) is

@@ -58,16 +58,57 @@ use PDL::Graphics::Cairo::Tick qw(nice_ticks nice_range minor_ticks nice_date_ti
 use PDL::Graphics::Cairo::ColorMap;
 use PDL::Graphics::Cairo::ListedColormap;
 
-# PDL::Stats::Basic  optional
+# PDL::Stats::Basic is optional: used when installed, not required.
 my $_has_pdl_stats = eval { require PDL::Stats::Basic; 1 } // 0;
 
-# 母標準偏差(N で割る。PDL::Stats::Basic の stdv と同じ定義)を Perl の数で返す。
-# qqplot と hist_kde は PDL::Stats が無くても動くよう、こちらを使う。
-sub _stdv_pop {
+# _sd($x): sample standard deviation (divided by N-1, as R's sd(), Excel's
+# STDEV.S and MATLAB's std) as a Perl number; 0 for fewer than 2 values.
+# Every standard deviation in the statistics plots (errorbar_stats 'sd',
+# the KDE bandwidth of hist_kde and violinplot, the qqplot line) is this
+# one. PDL::Stats::Basic's stdv_unbiased when it is installed, otherwise
+# from the mean and the sum of squares; both give the same value.
+sub _sd {
     my ($x) = @_;
-    my $d = $x->double->flat;
-    return 0 unless $d->nelem;
-    return sqrt((($d - $d->avg) ** 2)->avg->sclr);
+    my $d = $x->flat;
+    my $n = $d->nelem;
+    return 0 if $n < 2;
+    return $d->stdv_unbiased->sclr if $_has_pdl_stats;
+    my $dd = $d->double;
+    return sqrt((($dd - $dd->avg) ** 2)->sum->sclr / ($n - 1));
+}
+
+# _se($x): standard error of the mean, _sd / sqrt(N) (PDL::Stats::Basic's
+# se when it is installed).
+sub _se {
+    my ($x) = @_;
+    my $d = $x->flat;
+    my $n = $d->nelem;
+    return 0 if $n < 2;
+    return $d->se->sclr if $_has_pdl_stats;
+    return _sd($d) / sqrt($n);
+}
+
+# _kde_sum($grid, $data, $h, $term): for each grid point g, the sum over the
+# data x_j of $term->(u) with u = (g - x_j) / $h. $term gets u as a
+# (data, grid) ndarray and returns the terms elementwise (the kernel and any
+# scale). The data are taken in chunks so that no more than KDE_CHUNK
+# elements are held at once; the sum runs over the data in their order, as
+# a loop over them would.
+use constant KDE_CHUNK => 1_000_000;
+sub _kde_sum {
+    my ($grid, $data, $h, $term) = @_;
+    my $d     = $data->flat;
+    my $n     = $d->nelem;
+    my $g     = $grid->dummy(0);                       # (1, grid)
+    my $chunk = int(KDE_CHUNK / ($grid->nelem || 1)) || 1;
+    my $sum   = zeroes(double, $grid->nelem);
+    for (my $lo = 0; $lo < $n; $lo += $chunk) {
+        my $hi = $lo + $chunk - 1;
+        $hi = $n - 1 if $hi > $n - 1;
+        my $u = ($g - $d->slice("$lo:$hi")->dummy(1)) / $h;   # (chunk, grid)
+        $sum += $term->($u)->sumover;
+    }
+    return $sum;
 }
 
 
@@ -784,42 +825,33 @@ sub histogram {
     my ($self, $data, %opt) = @_;
     $data = pdl($data) unless ref($data) && $data->isa('PDL');
 
+    # Range and bin width as Perl numbers: with an integer ndarray, ->min and
+    # ->max are integers and the division would truncate the bin width.
     my $bins    = $opt{bins}  // 10;
-    my $dmin    = $data->min;
-    my $dmax    = $data->max;
+    my $dmin    = $data->min->sclr;
+    my $dmax    = $data->max->sclr;
     my $bw      = ($dmax - $dmin) / $bins;
     $bw = 1 if $bw == 0;
 
-    #
-
-    my @counts = (0) x $bins;
-    my @vals = list($data);
-    for my $v (@vals) {
-        my $b = int(($v - $dmin) / $bw);
-        $b = $bins - 1 if $b >= $bins;
-        $b = 0 if $b < 0;
-        $counts[$b]++;
-    }
+    # Bin of each value, the last bin closed on the right; then count per bin.
+    my $idx    = (($data->double->flat - $dmin) / $bw)->floor->clip(0, $bins - 1);
+    my $counts = $idx->histogram(1, 0, $bins)->double;
 
     my $density = $opt{density} // 0;
-    if ($density) {
-        my $total = scalar @vals;
-        @counts = map { $_ / ($total * $bw) } @counts;
-    }
+    $counts /= $data->nelem * $bw if $density;
 
     my $color = defined $opt{color}
         ? $self->_parse_color($opt{color}) : $self->_next_color();
 
-    my @xs = map { $dmin + $_ * $bw } 0..$bins;
     push @{ $self->_queue }, {
         type    => 'hist',
-        edges   => pdl(@xs),
-        counts  => pdl(@counts),
+        edges   => $dmin + sequence($bins + 1) * $bw,
+        counts  => $counts,
         color   => $color,
         alpha   => $opt{alpha} // 0.8,
         label   => $opt{label} // undef,
     };
-    $self->_expand_range(pdl($dmin,$dmax), pdl(0, PDL::Graphics::Cairo::Axes::_max(@counts)));
+    $self->_expand_range(pdl($dmin,$dmax), pdl(0, $counts->max->sclr));
     if (defined $opt{label}) {
         push @{ $self->_legends }, { type=>'rect', color=>$color, label=>$opt{label} };
     }
@@ -999,14 +1031,11 @@ sub stem {
 }
 
 # ---- errorbar_stats -----------------------------------------------
-# PDL::Stats::Basic
 # data: arrayref of PDL1 2D PDL (obs x groups)
 # type: 'sem'(default) / 'sd' / 'ci95' / 'iqr'
+#   sd = sample standard deviation (N-1), sem = sd / sqrt(N), ci95 = 1.96 sem
 sub errorbar_stats {
     my ($self, $data, %opt) = @_;
-
-    die "errorbar_stats requires PDL::Stats::Basic\n  cpan PDL::Stats\n"
-        unless $_has_pdl_stats;
 
     my @groups = _normalize_groups($data);
     my $n      = scalar @groups;
@@ -1015,9 +1044,9 @@ sub errorbar_stats {
 
     my @means = map { $_->average } @groups;
     my @errs  = do {
-        if    ($type eq 'sem')  { map { $_->se          } @groups }
-        elsif ($type eq 'sd')   { map { $_->stdv        } @groups }
-        elsif ($type eq 'ci95') { map { $_->se * 1.96   } @groups }
+        if    ($type eq 'sem')  { map { _se($_)        } @groups }
+        elsif ($type eq 'sd')   { map { _sd($_)        } @groups }
+        elsif ($type eq 'ci95') { map { _se($_) * 1.96 } @groups }
         elsif ($type eq 'iqr')  { map { ($_->pct(0.75) - $_->pct(0.25))/2 } @groups }
         else  { die "errorbar_stats: unknown type '$type'\n" }
     };
@@ -1038,9 +1067,6 @@ sub errorbar_stats {
 # data: arrayref of PDL  2D PDL (obs x groups)
 sub boxplot {
     my ($self, $data, %opt) = @_;
-
-    die "boxplot requires PDL::Stats::Basic\n  cpan PDL::Stats\n"
-        unless $_has_pdl_stats;
 
     my @groups  = _normalize_groups($data);
     my $n       = scalar @groups;
@@ -1117,17 +1143,19 @@ sub boxplot {
 }
 
 # ---- violinplot --------------------------------------------------
-# Gaussian KDE
+# Each violin is the kernel density estimate (KDE) of a group: a smoothed
+# histogram, the sum of a Gaussian placed at every data point, with the
+# Silverman bandwidth 1.06 * sd * n^(-1/5). violin is another name for it.
+# positions: arrayref or ndarray; width (or widths, as in matplotlib).
 sub violinplot {
     my ($self, $data, %opt) = @_;
 
-    die "violinplot requires PDL::Stats::Basic\n  cpan PDL::Stats\n"
-        unless $_has_pdl_stats;
-
     my @groups  = _normalize_groups($data);
     my $n       = scalar @groups;
-    my @xs      = exists $opt{positions} ? @{$opt{positions}} : (0..$n-1);
-    my $width   = $opt{width}       // 0.7;
+    my @xs      = !exists $opt{positions}            ? (0 .. $n - 1)
+                : ref($opt{positions}) eq 'ARRAY'    ? @{ $opt{positions} }
+                :                                      pdl($opt{positions})->list;
+    my $width   = $opt{width} // $opt{widths} // 0.7;
     my $showmed = $opt{showmedians} // 1;
     my $showmean= $opt{showmeans}   // 0;
     my $showbox = $opt{showbox}     // 1;
@@ -1143,16 +1171,12 @@ sub violinplot {
         push @ymins, $gmin; push @ymaxs, $gmax;
 
         # Silverman bandwidth
-        my $std = $g->stdv || ($gmax - $gmin) * 0.1 || 1;
+        my $std = _sd($g) || ($gmax - $gmin) * 0.1 || 1;
         my $h   = 1.06 * $std * ($g->nelem ** (-0.2));
 
         my $ys  = $gmin + sequence($pts) * ($gmax - $gmin) / ($pts - 1);
-        my $kde = zeroes($pts);
         my $c   = 1.0 / (sqrt(2*3.14159265358979) * $h * $g->nelem);
-        for my $j (0..$g->nelem-1) {
-            my $u = ($ys - $g->at($j)) / $h;
-            $kde += $c * exp(-0.5 * $u * $u);
-        }
+        my $kde = _kde_sum($ys, $g, $h, sub { my ($u) = @_; $c * exp(-0.5 * $u * $u) });
 
         my $kmax = $kde->max;
         my $knorm = $kmax > 0 ? $kde * ($hw / $kmax) : $kde;
@@ -1247,7 +1271,7 @@ sub qqplot {
     my $dmax = $sorted->max;
     # 45: y = mean + std * x
     my $dmean = $sorted->average;
-    my $dstd  = _stdv_pop($sorted);
+    my $dstd  = _sd($sorted);
     my $xl = pdl($qmin, $qmax);
     my $yl = $dmean + $dstd * $xl;
     $self->line($xl, $yl,
@@ -1283,7 +1307,9 @@ sub _qnorm_pdl {
 }
 
 # ---- hist_kde -------------------------------------------------------
-#  + KDE
+# A histogram with its kernel density estimate (KDE) on top: a smoothed
+# histogram, the sum of a Gaussian placed at every data point, with the
+# Silverman bandwidth 1.06 * sd * n^(-1/5) (sd divided by N-1).
 # $data: 1D PDL
 sub hist_kde {
     my ($self, $data, %opt) = @_;
@@ -1308,7 +1334,7 @@ sub hist_kde {
 
     # KDE
     my $n    = $data->nelem;
-    my $std  = _stdv_pop($data) || 1;
+    my $std  = _sd($data) || 1;
     my $h    = 1.06 * $std * ($n ** (-0.2));   # Silverman
 
     my $dmin = $data->min - $std;
@@ -1316,12 +1342,8 @@ sub hist_kde {
     my $pts  = $opt{kde_points} // 200;
     my $xs   = $dmin + sequence($pts) * ($dmax - $dmin) / ($pts - 1);
 
-    my $kde  = zeroes($pts);
     my $c    = 1.0 / (sqrt(2*3.14159265358979) * $h * $n);
-    for my $j (0..$n-1) {
-        my $u = ($xs - $data->at($j)) / $h;
-        $kde += $c * exp(-0.5 * $u**2);
-    }
+    my $kde  = _kde_sum($xs, $data, $h, sub { my ($u) = @_; $c * exp(-0.5 * $u**2) });
 
     $self->line($xs, $kde,
         color => $kcolor,
@@ -1341,7 +1363,10 @@ sub _normalize_groups {
     elsif (ref($data) && $data->isa('PDL') && $data->ndims == 2) {
         return map { $data->slice(":,$_") } 0..$data->dim(1)-1;
     }
-    die "data must be arrayref of PDL or 2D PDL (obs x groups)\n";
+    elsif (ref($data) && $data->isa('PDL') && $data->ndims <= 1) {
+        return ($data);                    # one group
+    }
+    die "data must be arrayref of PDL, 1D PDL (one group) or 2D PDL (obs x groups)\n";
 }
 
 # ---- text --------------------------------------------------------
@@ -2360,74 +2385,6 @@ sub contour {
     return $self;
 }
 
-sub violin {
-    my ($self, $data, %opt) = @_;
-
-    my @groups;
-    if (ref($data) eq 'ARRAY') {
-        @groups = @$data;
-    } else {
-        @groups = ($data);
-    }
-
-    my $positions = $opt{positions}
-        ? pdl($opt{positions})
-        : pdl(map { $_ + 1 } 0..$#groups);
-    my $width  = $opt{widths}  // 0.4;
-    my $color  = $self->_parse_color($opt{color} // 'steelblue');
-    my $points = $opt{points} // 100;
-
-    my @violins;
-    for my $i (0..$#groups) {
-        my $d   = $groups[$i]->flat;
-        my $pos = $positions->at($i);
-        my $mn  = $d->min;
-        my $mx  = $d->max;
-        my $std = $d->stddev + 1e-10;
-        my $n   = $d->nelem;
-
-        # Silverman
-        my $bw = 1.06 * $std * $n**(-0.2);
-
-        # KDE
-        my $ys = $mn + sequence($points) * ($mx - $mn) / ($points - 1);
-        my $ks = zeroes($points);
-        for my $j (0 .. $n-1) {
-            my $u = ($ys - $d->at($j)) / $bw;
-            $ks  += exp(-0.5 * $u * $u);
-        }
-        $ks /= ($n * $bw * sqrt(2 * 3.14159265358979));
-
-        #  = $width/2
-        my $kmax = $ks->max;
-        $ks *= ($width / 2) / $kmax if $kmax > 0;
-
-        push @violins, {
-            pos => $pos,
-            ys  => $ys,
-            ks  => $ks,
-            med => $d->median,
-            q1  => $d->pct(25),
-            q3  => $d->pct(75),
-        };
-        $self->_expand_range(pdl($pos), $ys);
-    }
-
-    push @{ $self->_queue }, {
-        type    => 'violin',
-        violins => \@violins,
-        color   => $color,
-        alpha   => $opt{alpha} // 0.7,
-        label   => $opt{label} // undef,
-    };
-    if (defined $opt{label}) {
-        push @{ $self->_legends }, {
-            type=>'rect', color=>$color, label=>$opt{label}
-        };
-    }
-    return $self;
-}
-
 # ==================================================================
 # quiver() —
 # ==================================================================
@@ -2613,6 +2570,7 @@ sub eventplot {
 }
 
 *hist = \&histogram;
+*violin = \&violinplot;   # the old violin() died on ->stddev and had no renderer
 
 # ==================================================================
 # matplotlib compatibility aliases and small missing methods

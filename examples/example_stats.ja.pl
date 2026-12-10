@@ -5,9 +5,6 @@
 # 実行方法（PDL-Graphics-Cairo/ ルートから）:
 #   perl -I./lib examples/example_stats.pl
 #
-# 必要モジュール:
-#   PDL::Stats  (cpan PDL::Stats  または  apt install libpdl-stats-perl)
-#
 # インタラクティブ表示（gnuplot 経由）:
 #   Aquaterm / X11 / wxt を自動検出して表示します
 #   ターミナルを明示指定: $fig->show(terminal => 'aqua')
@@ -20,7 +17,6 @@
 use strict;
 use warnings;
 use PDL;
-use PDL::Stats::Basic;
 use PDL::Graphics::Cairo qw(figure subplots);
 
 # 再現性のための乱数シード（PDL は srand を使う）
