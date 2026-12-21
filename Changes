@@ -113,6 +113,14 @@ Revision history for PDL-Graphics-Cairo
     with one grid are placed as before. (t/77)
   - examples/example_png.pl (and .ja): the Marker styles panel uses the
     default s (36) instead of s => 8, which drew the markers with radius 1.6.
+  - Markers: all 14 styles that the README lists for scatter are drawn
+    (o s ^ v < > d + x p h * P X). Driver::Cairo::marker drew only o s ^ d + x;
+    v < > p h * P X drew nothing, so did PGPLOT symbols 2 and 3 and gnuplot
+    pt 3 (mapped to '*'). '+' and 'x' are stroked at least 1 px wide (with
+    scatter's 0.5 they were faint). 'none', 'None', '' and ' ' draw no marker;
+    any other unknown style is drawn as 'o' with a warning. The square is now
+    drawn as a path like the other polygons (edge pixels differ by at most
+    2/255). (t/78)
 
 0.43  2026-10-19
   - twinx: the right label (set_right_ylabel, or the twin's ylabel) is

@@ -330,51 +330,85 @@ sub circle {
 
 # scatter
 # style: 'o' circle / 's' square / '^' triangle / '+' plus / 'x' cross / 'd' diamond
+# marker($cx, $cy, $size, $style, $fill)
+#   $size: half the width of the marker (the radius of 'o').
+#   Styles (matplotlib's shorthands):
+#     o circle  s square  d diamond  ^ v < > triangles (pointing up, down,
+#     left, right)  p pentagon  h hexagon  * star  P plus (filled)  X x (filled)
+#     + x   plus and cross drawn as lines
+#   Filled styles are filled when $fill and their outline is stroked with the
+#   current line width. '+' and 'x' have no area, so they are stroked at least
+#   1 px wide (with the 0.5 of scatter they were faint). An unknown style is
+#   drawn as 'o' with one warning per style (it drew nothing before).
+#   'none', 'None', '' and ' ' draw nothing (no marker).
+my %MARKER_WARNED;
+sub _marker_polygon {
+    my ($cx, $cy, $size, $style) = @_;
+    my $pi = 3.14159265358979;
+    my $s  = $size;
+    my @p;
+    if    ($style eq 's') { @p = ([-$s,-$s], [$s,-$s], [$s,$s], [-$s,$s]) }
+    elsif ($style eq 'd') { @p = ([0,-$s], [$s,0], [0,$s], [-$s,0]) }
+    elsif ($style eq '^') { @p = ([0,-$s], [$s,$s], [-$s,$s]) }
+    elsif ($style eq 'v') { @p = ([0,$s], [$s,-$s], [-$s,-$s]) }
+    elsif ($style eq '<') { @p = ([-$s,0], [$s,-$s], [$s,$s]) }
+    elsif ($style eq '>') { @p = ([$s,0], [-$s,-$s], [-$s,$s]) }
+    elsif ($style eq 'p' || $style eq 'h') {
+        my $n = $style eq 'p' ? 5 : 6;
+        @p = map { my $a = -$pi/2 + 2*$pi*$_/$n; [$s*cos($a), $s*sin($a)] } 0 .. $n-1;
+    }
+    elsif ($style eq '*') {
+        # 5-pointed star, inner radius 0.4 of the outer one
+        @p = map { my $a = -$pi/2 + $pi*$_/5; my $r = $_ % 2 ? 0.4*$s : $s;
+                   [$r*cos($a), $r*sin($a)] } 0 .. 9;
+    }
+    elsif ($style eq 'P' || $style eq 'X') {
+        # plus with arms 2/3 of the size wide; 'X' is it turned by 45 degrees
+        my $w = $s / 3;
+        @p = ([-$w,-$s], [$w,-$s], [$w,-$w], [$s,-$w], [$s,$w], [$w,$w],
+              [$w,$s], [-$w,$s], [-$w,$w], [-$s,$w], [-$s,-$w], [-$w,-$w]);
+        if ($style eq 'X') {
+            my ($c, $n) = (cos($pi/4), sin($pi/4));
+            @p = map { [ $_->[0]*$c - $_->[1]*$n, $_->[0]*$n + $_->[1]*$c ] } @p;
+        }
+    }
+    else { return }
+    return map { [ $cx + $_->[0], $cy + $_->[1] ] } @p;
+}
+
 sub marker {
     my ($self, $cx, $cy, $size, $style, $fill) = @_;
     $style //= 'o';
     $size  //= 4;
     $fill  //= 1;
+    # no marker, as matplotlib's 'none' / 'None' / '' / ' '
+    return if $style =~ /^\s*(?:none)?\s*$/i;
     my $cr = $self->{cr};
 
     $cr->save;
     # start from an empty path: arc() would join the current point (left e.g.
     # by text(), as between legend entries) to the circle with a straight line
     $cr->new_path;
-    if ($style eq 'o') {
+    if ($style eq '+' || $style eq 'x') {
+        $cr->set_line_width(1.0) if $cr->get_line_width < 1.0;
+        my ($dx, $dy) = $style eq '+' ? ($size, 0) : ($size, $size);
+        $cr->move_to($cx - $dx, $cy - $dy); $cr->line_to($cx + $dx, $cy + $dy);
+        $cr->move_to($cx + $dy, $cy - $dx); $cr->line_to($cx - $dy, $cy + $dx);
+        $cr->stroke;
+    }
+    elsif (my @p = _marker_polygon($cx, $cy, $size, $style)) {
+        $cr->move_to(@{ shift @p });
+        $cr->line_to(@$_) for @p;
+        $cr->close_path;
+        $fill ? $cr->fill_preserve : ();
+        $cr->stroke;
+    }
+    else {
+        warn "PDL::Graphics::Cairo: marker '$style' is not known; drawn as 'o'\n"
+            if $style ne 'o' && !$MARKER_WARNED{$style}++;
         $cr->arc($cx, $cy, $size, 0, 2*3.14159265358979);
         $fill ? $cr->fill_preserve : ();
         $cr->stroke;
-    }
-    elsif ($style eq 's') {
-        $cr->rectangle($cx - $size, $cy - $size, $size*2, $size*2);
-        $fill ? $cr->fill_preserve : ();
-        $cr->stroke;
-    }
-    elsif ($style eq '^') {
-        $cr->move_to($cx,        $cy - $size);
-        $cr->line_to($cx+$size,  $cy + $size);
-        $cr->line_to($cx-$size,  $cy + $size);
-        $cr->close_path;
-        $fill ? $cr->fill_preserve : ();
-        $cr->stroke;
-    }
-    elsif ($style eq 'd') {
-        $cr->move_to($cx,        $cy - $size);
-        $cr->line_to($cx+$size,  $cy);
-        $cr->line_to($cx,        $cy + $size);
-        $cr->line_to($cx-$size,  $cy);
-        $cr->close_path;
-        $fill ? $cr->fill_preserve : ();
-        $cr->stroke;
-    }
-    elsif ($style eq '+') {
-        $cr->move_to($cx - $size, $cy); $cr->line_to($cx + $size, $cy); $cr->stroke;
-        $cr->move_to($cx, $cy - $size); $cr->line_to($cx, $cy + $size); $cr->stroke;
-    }
-    elsif ($style eq 'x') {
-        $cr->move_to($cx-$size,$cy-$size); $cr->line_to($cx+$size,$cy+$size); $cr->stroke;
-        $cr->move_to($cx+$size,$cy-$size); $cr->line_to($cx-$size,$cy+$size); $cr->stroke;
     }
     $cr->restore;
 }
