@@ -96,6 +96,14 @@ Revision history for PDL-Graphics-Cairo
     method that does not exist (->stddev) and had no renderer, so it never
     drew. violinplot accepts positions as an ndarray, widths as well as
     width, and one 1-D ndarray as a single group.
+  - scatter: the default s is 36, as in matplotlib (s is the marker area in
+    pt^2, radius sqrt(s/pi) = 3.4). It was 4 (radius 1.1), so default points
+    drawn over a line showed only as short marks. qqplot and the polar
+    scatter use the same default. A scatter's legend entry is drawn with
+    the scatter's own radius (it was always 4). The points are transformed
+    as one ndarray instead of one at a time; points with an explicit s are
+    drawn with the same pixels as before. (t/76; t/66 counts only the columns the
+    legend adds, since the default points now reach into the legend area)
 
 0.43  2026-10-19
   - twinx: the right label (set_right_ylabel, or the twin's ylabel) is

@@ -1054,7 +1054,8 @@ sub _draw_legend_entry {
             $b->line_seg($x0, $y0, $x0 + $pw, $y0);
         }
         elsif ($lg->{type} eq 'marker') {
-            $b->marker($x0 + $pw/2, $y0, 4, $lg->{marker}//'o', 1);
+            # the scatter's own radius (as matplotlib's legend), else 4
+            $b->marker($x0 + $pw/2, $y0, $lg->{radius} // 4, $lg->{marker}//'o', 1);
         }
         elsif ($lg->{type} eq 'rect') {
             $b->rect_fill($x0, $y0-6, $pw, 12);

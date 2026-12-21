@@ -694,6 +694,10 @@ sub specgram {
     return $self;
 }
 
+# scatter's s (marker area in pt^2, as in matplotlib) to the radius given to
+# the backend's marker(); used for the points and for the legend entry
+sub _scatter_radius { my ($s) = @_; return sqrt($s / 3.14159265) || 1 }
+
 sub scatter {
     my ($self, $x, $y, %opt) = @_;
     $x = pdl($x) unless ref($x) && $x->isa('PDL');
@@ -707,7 +711,9 @@ sub scatter {
         type   => 'scatter',
         x      => $x, y => $y,
         color  => $color,
-        size   => $opt{s}      // $opt{size}   // 4,
+        # s is the marker area in pt^2, as in matplotlib; the default 36 is
+        # matplotlib's (markersize 6 squared), radius sqrt(36/pi) = 3.4
+        size   => $opt{s}      // $opt{size}   // 36,
         marker => $opt{marker} // 'o',
         alpha  => $opt{alpha}  // 0.8,
         label  => $opt{label}  // undef,
@@ -725,7 +731,8 @@ sub scatter {
     }
     if (defined $opt{label}) {
         push @{ $self->_legends }, { type=>'marker', color=>$color,
-            label=>$opt{label}, marker=>$opt{marker}//'o' };
+            label=>$opt{label}, marker=>$opt{marker}//'o',
+            radius => _scatter_radius($opt{s} // $opt{size} // 36) };
     }
     return $self;
 }
@@ -1257,7 +1264,7 @@ sub qqplot {
     # Q-Q
     $self->scatter($theoretical, $sorted,
         color  => $color,
-        s      => $opt{s} // $opt{size} // 4,
+        s      => $opt{s} // $opt{size} // 36,
         marker => $opt{marker} // 'o',
         alpha  => $opt{alpha}  // 0.7,
         label  => $opt{label}  // 'data',

@@ -46,21 +46,20 @@ sub _render_scatter {
     if ($cmap) {
         ($cdmin,$cdmax) = $cmd->{cdata}->minmax;
     }
-    for my $i (0 .. $cmd->{x}->nelem - 1) {
-        my $xp = $tr->x(pdl($cmd->{x}->at($i)))->at(0);
-        my $yp = $tr->y(pdl($cmd->{y}->at($i)))->at(0);
-        my @c;
-        if ($cmap) {
-            @c = $cmap->rgb_norm($cmd->{cdata}->at($i), $cdmin, $cdmax);
-        } else {
-            @c = @{$cmd->{color}};
-        }
-        $b->set_color(@c, $cmd->{alpha});
-        $b->set_linewidth(0.5);
-        # matplotlib s = area in pt^2, radius = sqrt(s/pi)
-        my $radius = sqrt($cmd->{size} / 3.14159265) || 1;
-        my $fill = $cmd->{fill} // 1;
-        $b->marker($xp, $yp, $radius, $cmd->{marker}, $fill);
+    # the transform works on the whole ndarray at once; only the marker()
+    # calls (one Cairo path each) stay per point
+    my @xp = $tr->x($cmd->{x})->list;
+    my @yp = $tr->y($cmd->{y})->list;
+    my @cd = $cmap ? $cmd->{cdata}->list : ();
+    # matplotlib s = area in pt^2, radius = sqrt(s/pi)
+    my $radius = _scatter_radius($cmd->{size});
+    my $fill   = $cmd->{fill} // 1;
+    $b->set_linewidth(0.5);
+    $b->set_color(@{$cmd->{color}}, $cmd->{alpha}) unless $cmap;
+    for my $i (0 .. $#xp) {
+        $b->set_color($cmap->rgb_norm($cd[$i], $cdmin, $cdmax), $cmd->{alpha})
+            if $cmap;
+        $b->marker($xp[$i], $yp[$i], $radius, $cmd->{marker}, $fill);
     }
 }
 

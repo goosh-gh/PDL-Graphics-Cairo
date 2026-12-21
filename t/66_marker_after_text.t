@@ -49,14 +49,18 @@ for my $what (qw(marker circle)) {
     ok(red_pixels($d, 95, 105, 95, 105) > 20, "$what after text: the circle is drawn");
 }
 
-# the legend of a scatter plot: between two markers' rows, left of the labels
-{
+# the legend of a scatter plot: between two markers' rows, left of the labels.
+# The data points also fall in the legend area, so count only the columns that
+# the legend adds (the same figure drawn with and without legend()); the
+# markers add one narrow column, a stray line from a label would add many.
+sub coloured_columns {
+    my ($with_legend) = @_;
     my $fig = figure(width => 300, height => 240);
     my $ax  = $fig->axes;
     $ax->scatter(pdl(0, 1), pdl(0, 1), color => 'red',  label => 'Class 0');
     $ax->scatter(pdl(0, 1), pdl(1, 0), color => 'blue', label => 'Class 1');
     $ax->scatter(pdl(0.5),  pdl(0.5), color => 'green', label => 'Class 2');
-    $ax->legend(loc => 'upper right');
+    $ax->legend(loc => 'upper right') if $with_legend;
     my $d = PDL::Graphics::Cairo::Driver::Cairo->new(width => 300, height => 240, file => ':memory:');
     $fig->_render_to($d);
     my $s = $d->{surface};
@@ -67,13 +71,18 @@ for my $what (qw(marker circle)) {
     # coloured (not grey/black/white) pixels: |R-G| or |G-B| large
     my $c = $p->long;
     my $col = (($c->slice('(2)') - $c->slice('(1)'))->abs + ($c->slice('(1)') - $c->slice('(0)'))->abs) > 120;
-    # the legend box is the top-right area; count coloured pixels there that are
-    # not near a marker: the markers sit in a narrow column, a stray line slants
+    # the legend box is the top-right area
     my $w = whichND($col->slice('150:299,0:110'));
     my %cols;
     $cols{ $w->at(0, $_) }++ for 0 .. $w->dim(1) - 1;
-    my $spread = scalar keys %cols;
-    cmp_ok($spread, '<=', 20, "legend: coloured pixels only in the marker column ($spread columns)");
+    return \%cols;
+}
+{
+    my $without = coloured_columns(0);
+    my $with    = coloured_columns(1);
+    my $added   = grep { !$without->{$_} } keys %$with;
+    ok($added > 0, "legend: its markers are drawn ($added new columns)");
+    cmp_ok($added, '<=', 12, "legend: coloured pixels only in the marker column ($added new columns)");
 }
 
 done_testing;

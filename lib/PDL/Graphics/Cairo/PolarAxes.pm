@@ -178,7 +178,7 @@ sub scatter {
         type   => 'polar_scatter',
         theta  => $theta, r => $r,
         color  => $color,
-        size   => $opt{s} // $opt{size} // 4,
+        size   => $opt{s} // $opt{size} // 36,   # area in pt^2, as Axes::scatter
         marker => $opt{marker} // 'o',
         alpha  => $opt{alpha} // 0.8,
         label  => $opt{label} // undef,
@@ -189,6 +189,7 @@ sub scatter {
         push @{ $self->_legends }, {
             type => 'marker', color => $color,
             label => $opt{label}, marker => $opt{marker}//'o',
+            radius => sqrt(($opt{s} // $opt{size} // 36) / 3.14159265) || 1,
         };
     }
     return $self;
