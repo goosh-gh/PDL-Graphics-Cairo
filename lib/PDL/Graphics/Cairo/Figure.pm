@@ -166,9 +166,22 @@ sub subplot {
         fig_x  => $fig_x,
         fig_y  => $fig_y,
     );
+    # the grid this panel was placed in: tight_layout and subplots_adjust
+    # place it again in its own grid, so that grids of different shapes can
+    # be mixed in one figure (add_subplot(2,2,1), (2,2,2) and (2,1,2), as in
+    # matplotlib). _nrows/_ncols above keep the last grid (ax($r,$c) etc.).
+    $ax->{_sp_grid} = [$nrows, $ncols, $idx];
     push @{ $self->axes_list }, $ax;
     $ax->_figure($self);
     return $ax;
+}
+
+# the (nrows, ncols, row, col) of a panel made by subplot(), or undef
+sub _sp_cell {
+    my ($ax) = @_;
+    my $g = $ax->{_sp_grid} or return;
+    my ($nr, $nc, $idx) = @$g;
+    return ($nr, $nc, int(($idx - 1) / $nc), ($idx - 1) % $nc);
 }
 
 # subplots(rows, cols) — Axes
@@ -684,21 +697,29 @@ sub subplots_adjust {
         next if $ax->_is_inset;
         next if $gs_ax_set{$ax};
 
-        # 現在のfig_xからどの行・列かを逆引き
-        my $col = ($ncols <= 1) ? 0
-            : int(($ax->fig_x - $area_left + ($cell_w+$gap_w)*0.5) / ($cell_w+$gap_w));
-        my $row = ($nrows <= 1) ? 0
-            : int(($ax->fig_y - $area_top  + ($cell_h+$gap_h)*0.5) / ($cell_h+$gap_h));
-        $col = 0 if $col < 0; $col = $ncols-1 if $col >= $ncols;
-        $row = 0 if $row < 0; $row = $nrows-1 if $row >= $nrows;
+        my ($cw, $ch, $gw, $gh, $row, $col) = ($cell_w, $cell_h, $gap_w, $gap_h);
+        if (my ($nr, $nc, $r, $c) = _sp_cell($ax)) {
+            # the panel's own grid (see subplot)
+            $cw = $total_w / ($nc + ($nc-1)*$wspace);
+            $ch = $total_h / ($nr + ($nr-1)*$hspace);
+            ($gw, $gh, $row, $col) = ($cw * $wspace, $ch * $hspace, $r, $c);
+        } else {
+            # 現在のfig_xからどの行・列かを逆引き
+            $col = ($ncols <= 1) ? 0
+                : int(($ax->fig_x - $area_left + ($cell_w+$gap_w)*0.5) / ($cell_w+$gap_w));
+            $row = ($nrows <= 1) ? 0
+                : int(($ax->fig_y - $area_top  + ($cell_h+$gap_h)*0.5) / ($cell_h+$gap_h));
+            $col = 0 if $col < 0; $col = $ncols-1 if $col >= $ncols;
+            $row = 0 if $row < 0; $row = $nrows-1 if $row >= $nrows;
+        }
 
-        my $new_x = $area_left + $col * ($cell_w + $gap_w);
-        my $new_y = $area_top  + $row * ($cell_h + $gap_h);
+        my $new_x = $area_left + $col * ($cw + $gw);
+        my $new_y = $area_top  + $row * ($ch + $gh);
 
         $ax->{fig_x}  = $new_x;
         $ax->{fig_y}  = $new_y;
-        $ax->{width}  = $cell_w;
-        $ax->{height} = $cell_h;
+        $ax->{width}  = $cw;
+        $ax->{height} = $ch;
     }
 
     $self->{_tight_done} = 1;  # tight_layout再実行を抑制
@@ -1144,16 +1165,25 @@ sub tight_layout {
             $ax->margin_bottom($mb); $ax->margin_top($mt);
             next;
         }
-        # Axes  fig_x/fig_y
-        # (cell_w+w_pad)/(cell_h+h_pad) を1セル分の周期として逆算する。
-        my $col = int(($ax->fig_x - $left + ($cell_w+$w_pad) * 0.5) / ($cell_w+$w_pad));
-        my $row = int(($ax->fig_y - $top  + ($cell_h+$h_pad) * 0.5) / ($cell_h+$h_pad));
-        $col = 0 if $col < 0; $col = $ncols-1 if $col >= $ncols;
-        $row = 0 if $row < 0; $row = $nrows-1 if $row >= $nrows;
+        # 行・列: subplot() で作ったパネルは自分のグリッド(_sp_cell)で、
+        # それ以外は fig_x/fig_y から (cell_w+w_pad)/(cell_h+h_pad) を
+        # 1セル分の周期として逆算する。$cw/$ch/$nr/$nc はそのパネルの
+        # グリッドのセルの大きさと行数・列数(グリッドの形を混ぜた図のため)。
+        my ($nr, $nc, $cw, $ch, $row, $col) = ($nrows, $ncols, $cell_w, $cell_h);
+        if (my ($gr, $gc, $r, $c) = _sp_cell($ax)) {
+            ($nr, $nc, $row, $col) = ($gr, $gc, $r, $c);
+            $cw = (($right - $left) - $w_pad * ($nc - 1)) / $nc;
+            $ch = (($bottom - $top) - $h_pad * ($nr - 1)) / $nr;
+        } else {
+            $col = int(($ax->fig_x - $left + ($cell_w+$w_pad) * 0.5) / ($cell_w+$w_pad));
+            $row = int(($ax->fig_y - $top  + ($cell_h+$h_pad) * 0.5) / ($cell_h+$h_pad));
+            $col = 0 if $col < 0; $col = $ncols-1 if $col >= $ncols;
+            $row = 0 if $row < 0; $row = $nrows-1 if $row >= $nrows;
+        }
 
         # マージン基準値をセルサイズに比例させる（多パネル時の隙間を削減）
-        my $scale_h = $cell_h < 120 ? $cell_h / 120.0 : 1.0;
-        my $scale_w = $cell_w < 160 ? $cell_w / 160.0 : 1.0;
+        my $scale_h = $ch < 120 ? $ch / 120.0 : 1.0;
+        my $scale_w = $cw < 160 ? $cw / 160.0 : 1.0;
 
         # 左マージン: Y軸ラベル有無で変化
         # uniform_margins => 1: 内側値で全パネルを揃える（外縁余白はpadで確保）
@@ -1206,7 +1236,7 @@ sub tight_layout {
         # 下マージン: X軸ラベル有無で変化（uniform_margins時はグリッド全体で判定）
         my $mb = ($opt{uniform_margins})
             ? int(28 * $scale_h + 0.5)
-            : ($row == $nrows-1 ? int(48 * $scale_h + 0.5) : int(28 * $scale_h + 0.5));
+            : ($row == $nr-1 ? int(48 * $scale_h + 0.5) : int(28 * $scale_h + 0.5));
         if ($opt{uniform_margins}) {
             # コンパクトモードの xlabel は plot_bottom+38 の位置、
             # フォント9pt(高さ≈11px)+視覚的余白(4px)を加えた53pxが必要量。
@@ -1235,7 +1265,7 @@ sub tight_layout {
             my ($need_l, $need_b, $need_t) = $room_of->($ax);
             unless ($opt{uniform_margins}) {
                 $need_l -= $left            if $col == 0;
-                $need_b -= ($fh - $bottom)  if $row == $nrows - 1;
+                $need_b -= ($fh - $bottom)  if $row == $nr - 1;
                 $need_t -= $outer           if $row == 0 && !$rect;
             }
             $ml = $need_l if $need_l > $ml;
@@ -1305,8 +1335,8 @@ sub tight_layout {
 
         # cell が小さいとき margin が描画域を食い尽くして $mt>$mb/$ml>$mr になる。
         # X/Y それぞれ合計が cell の 80% を超えないようクランプする。
-        my $max_h = $cell_h * 0.80;
-        my $max_w = $cell_w * 0.80;
+        my $max_h = $ch * 0.80;
+        my $max_w = $cw * 0.80;
         if ($mt + $mb > $max_h) {
             my $scale = $max_h / ($mt + $mb);
             $mt = int($mt * $scale);
@@ -1325,13 +1355,13 @@ sub tight_layout {
 
         # Axes
         # (cell_w+w_pad)/(cell_h+h_pad) を1セル分の周期として配置する。
-        my $new_x = $left + $col * ($cell_w + $w_pad);
-        my $new_y = $top  + $row * ($cell_h + $h_pad);
+        my $new_x = $left + $col * ($cw + $w_pad);
+        my $new_y = $top  + $row * ($ch + $h_pad);
         # fig_x/fig_y  ro
         $ax->{fig_x}  = $new_x;
         $ax->{fig_y}  = $new_y;
-        $ax->{width}  = $cell_w;
-        $ax->{height} = $cell_h;
+        $ax->{width}  = $cw;
+        $ax->{height} = $ch;
     }
 
     $self->{_tight_done} = 1;

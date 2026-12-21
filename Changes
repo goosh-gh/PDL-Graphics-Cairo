@@ -104,6 +104,13 @@ Revision history for PDL-Graphics-Cairo
     as one ndarray instead of one at a time; points with an explicit s are
     drawn with the same pixels as before. (t/76; t/66 counts only the columns the
     legend adds, since the default points now reach into the legend area)
+  - Grids of different shapes can be mixed with add_subplot, as in
+    matplotlib: add_subplot(2,2,1), add_subplot(2,2,2) and add_subplot(2,1,2)
+    give two panels on top and one across the bottom. Each panel made by
+    subplot keeps its own grid, and tight_layout and subplots_adjust place it
+    in that grid. They used the shape of the last subplot call for every
+    panel, so the two top panels were drawn on top of each other. Figures
+    with one grid are placed as before. (t/77)
 
 0.43  2026-10-19
   - twinx: the right label (set_right_ylabel, or the twin's ylabel) is
