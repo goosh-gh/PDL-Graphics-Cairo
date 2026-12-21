@@ -40,7 +40,8 @@ WriteMakefile(
             runtime => {
                 recommends => {
                     'Cairo::GObject' => '0',  # required on macOS
-                    'PDL::IO::PNG'   => '0',  # optional: faster PNG I/O
+                    # PDL::IO::PNG (optional, faster PNG I/O) is not on CPAN,
+                    # so it is not listed here; see the note printed below.
                 },
             },
         },
@@ -67,7 +68,8 @@ unless (eval { require PDL::IO::PNG; 1 }) {
   Note: PDL::IO::PNG is not installed (optional).
         PDL::Graphics::Cairo works fine without it, but PNG output is faster
         with it (~3.4 ms vs ~9.2 ms via Cairo), and imread() is faster too.
-        To enable the fast path:  cpan PDL::IO::PNG
+        To enable the fast path, install it from GitHub (not on CPAN):
+          https://github.com/goosh-gh/PDL-IO-PNG
 
 PNGNOTE
 }

@@ -155,6 +155,8 @@ macOS のネイティブウィンドウ表示には `giza_server`（別バイナ
 - Pango（Perlバインディング）
 - Moo
 
+任意（インタラクティブ表示には推奨）: [PDL::IO::PNG](https://github.com/goosh-gh/PDL-IO-PNG)（GitHub のみ。CPAN には無い）があると PNG 出力と `imread()` が速くなる。脳波ビューアでは 1 コマの PNG 化が 40 ms から 5〜7 ms になる（英語版 README の Performance 節）。無ければ PNG 出力は Cairo 自身の書き出し、`imread()` は `PDL::IO::Image` か `rpic` を使う。
+
 **macOS（MacPorts）:**
 ```bash
 sudo port install p5-cairo p5-pango p5-moo
@@ -347,7 +349,7 @@ deprecated で、`make` でもビルドされません。
 | `GIZA_SERVER` | `giza_server` バイナリのフルパスを指定（自動検出を上書き） |
 | `PDLCAIRO_VIEWER` | レガシー `pdlcairo_viewer` バイナリのフルパス（deprecated な `osx` バックエンド用） |
 | `PDLCAIRO_DEBUG` | `1` で `gs` ドライバが描画・PNG化の時間を出す（`show_grid_scrub` では1コマごとの `frame:` / `ack:` も） |
-| `PDLCAIRO_PNG_LEVEL` | giza_server へ送る PNG の zlib 圧縮レベル（既定 1）。PNG はメモリ上で作る（`PDL::IO::PNG::png_encode` があればそれ、無ければ `Compress::Zlib`。透明な画素のある図はファイル経由の経路） |
+| `PDLCAIRO_PNG_LEVEL` | giza_server へ送る PNG の zlib 圧縮レベル（既定 1）。PNG はメモリ上で作る（[PDL::IO::PNG](https://github.com/goosh-gh/PDL-IO-PNG) の `png_encode` があればそれ、無ければ `Compress::Zlib`。透明な画素のある図はファイル経由の経路） |
 
 ---
 

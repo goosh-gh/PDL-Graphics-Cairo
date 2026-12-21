@@ -80,7 +80,7 @@ Each image is drawn by the script it links to (in `examples/`).
 - `imshow` draws the whole image in one call (each cell scaled without smoothing); cells whose value is not finite are left transparent
 
 ### Output
-- PNG (via `PDL::IO::PNG` or Cairo), PDF, SVG
+- PNG (via [PDL::IO::PNG](https://github.com/goosh-gh/PDL-IO-PNG) when installed, otherwise Cairo's own PNG writer), PDF, SVG
 - Frames sent to `giza-server` are encoded as PNG in memory: with `PDL::IO::PNG::png_encode` when it is installed, otherwise with `Compress::Zlib`; figures with transparent pixels take the file-writing path above. `PDLCAIRO_PNG_LEVEL` sets the zlib level (default 1)
 - Interactive display via `giza-server` (persistent window with tabs, sliders, resize, cursor/pick). Slider values arrive normalized `[0,1]` (the client assigns each slider's meaning); `show_interactive(init => { 0 => ..., 1 => ... })` sets each slider's initial thumb position. With `cursor_overlay => 1`, `redraw_key => sub { my ($state) = @_; ...; return $string }` draws a frame on a mouse move or click only when that string (with the window size) changed, e.g. not while the mouse is over a button bar.
 - Interactive **3D mesh + point viewer** via `Driver::GS3D` (see [3D](#3d-drivergs3d) below) — triangle mesh surface (z-buffer Gouraud shading) with point markers, quaternion trackball rotation, wheel zoom; **macOS (Cocoa)** viewer (the Linux Xlib viewer does not render the 3D mesh)
@@ -227,13 +227,15 @@ $fig->save('custom_cmap.png');
 
 ```bash
 # Dependencies
-cpanm Moo Cairo PDL PDL::IO::PNG
+cpanm Moo Cairo PDL
 
 # Install
 git clone https://github.com/goosh-gh/PDL-Graphics-Cairo
 cd PDL-Graphics-Cairo
 perl Makefile.PL && make && make install
 ```
+
+Optional, recommended for interactive display: [PDL::IO::PNG](https://github.com/goosh-gh/PDL-IO-PNG) (on GitHub, not on CPAN) makes PNG output and `imread()` faster. In the interactive EEG viewer it cuts the PNG step of a frame from 40 ms to 5–7 ms (see [Performance](#performance-interactive-eeg-viewer-apple-silicon-m-series)). Without it, PNG output uses Cairo's own writer and `imread()` uses `PDL::IO::Image` or `rpic`.
 
 For interactive display, also install [giza-server](https://github.com/goosh-gh/giza-server).
 
@@ -415,8 +417,7 @@ topographic orientation, seen from above.
 
 **Platforms:** the interactive 3D **mesh** rendering (z-buffer Gouraud, thick-fill,
 adaptive LOD) is implemented in the macOS (Cocoa) `giza-server` only; the Linux
-(Xlib) viewer does not render the 3D mesh. Pan is not yet
-implemented on either. Requires a `giza-server` built with 3D support.
+(Xlib) viewer does not render the 3D mesh. Neither viewer has pan. Requires a `giza-server` built with 3D support.
 
 **Try it:**
 
@@ -469,7 +470,7 @@ Profiled with `eeg_viewer_raw.pl` (8 ch visible × 10 s × 1 kHz, 1100×900 wind
 | Step | Before | After | Change |
 |------|--------|-------|--------|
 | LTTB (8 ch) | 230 ms | 17 ms | `lttb_minmax` replaces per-channel Perl loop |
-| PNG compress | 40 ms | 5–7 ms | `PDL::IO::PNG` level 1 + `FILTER_NONE` |
+| PNG compress | 40 ms | 5–7 ms | [`PDL::IO::PNG`](https://github.com/goosh-gh/PDL-IO-PNG) level 1 + `FILTER_NONE` |
 | Cairo render | 60 ms | 12–22 ms | `PDLCAIRO_RENDER_SCALE=0.5–0.75` |
 | **Total/frame** | **~330 ms** | **~46 ms** | **~7× faster** |
 
@@ -511,7 +512,7 @@ Pro, perl 5.40, PDL 2.104:
 
 ## Status
 
-Active development. matplotlib API coverage:
+matplotlib API coverage:
 
 | Category | Status |
 |---|---|
@@ -523,11 +524,9 @@ Active development. matplotlib API coverage:
 | Normalization | ✅ Normalize, LogNorm, BoundaryNorm, TwoSlopeNorm |
 | Signal analysis | ✅ specgram (STFT, windowing, dB scale) |
 | Interactive (2D) | ✅ giza-server (tabs, sliders, resize, cursor/pick, zoom/pan on macOS; zoom on Xlib — pan incomplete) |
-| Interactive (3D) | ✅ `Driver::GS3D` — triangle mesh surface (z-buffer Gouraud) + point markers/labels, trackball rotation, wheel zoom, adaptive LOD, vertex pick. **macOS (Cocoa) only**; the Linux (Xlib) viewer does not render the 3D mesh. Pan not yet implemented |
+| Interactive (3D) | ✅ `Driver::GS3D` — triangle mesh surface (z-buffer Gouraud) + point markers/labels, trackball rotation, wheel zoom, adaptive LOD, vertex pick. **macOS (Cocoa) only**; the Linux (Xlib) viewer does not render the 3D mesh. No pan |
 | Reactive controls | ✅ `param` / `button` / `on_change` bridge for App::PDL::Notebook |
 | 3D mesh surface (GS3D) | ✅ triangle mesh with z-buffer Gouraud + curvature shading (EEG / anatomy viewer); no general `surf`/`mesh` plotting command |
-| streamplot | 🔲 low priority |
-| spine control | 🔲 low priority |
 
 ---
 
@@ -539,12 +538,12 @@ To set expectations clearly:
 - **General 3D surface / wireframe plotting commands** — `surf`, `mesh`, 3D contours → use `PDL::Graphics::Gnuplot` or `PDL::Graphics::TriD`.
   Note: the `Driver::GS3D` viewer *does* render a triangle **mesh surface** (z-buffer Gouraud shading) plus point markers — e.g. an EEG montage over a cortex mesh — see the 3D section above. Out of scope is a general `surf(z)` / `mesh` plotting command, not surface rendering itself.
 - **Real-time animation** — frame-by-frame output is possible, but no animation API
-- **pandas-style DataFrames** — Perl has no DataFrame equivalent; use PDL ndarrays directly
+- **DataFrame input** — the plot commands take PDL ndarrays, not a data-frame object. [Data::Frame](https://metacpan.org/pod/Data::Frame) (CPAN) keeps each column as a PDL ndarray, so a numeric column (`$df->at('t')`) can be passed to the plot commands as it is
 
 **Implemented via giza-server (not P:G:C/Cairo alone):**
 - **Mouse-gesture pan/zoom** — P:G:C only renders static PNG/PDF/SVG; interactive pan/zoom is provided by the companion [giza-server](https://github.com/goosh-gh/giza-server) process plus `Driver::GS`. `show_interactive(zoom_pan_redraw => 1)` sends `GSP_MSG_ZOOM` to `Driver::GS`, which updates `xlim`/`ylim` and redraws at full resolution. Zoom confirmed on macOS (Cocoa) and Xlib; pan confirmed on macOS, incomplete on Xlib.
 
-**Not yet implemented:**
+**Not available** (matplotlib features P:G:C does not have):
 - `streamplot` — streamlines for vector fields
 - Spine control — `ax.spines['top'].set_visible(False)` equivalent
 - `constrained_layout` — automatic margin optimization (use `tight_layout` + manual `hspace`/`wspace`)
