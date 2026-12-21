@@ -111,6 +111,8 @@ Revision history for PDL-Graphics-Cairo
     in that grid. They used the shape of the last subplot call for every
     panel, so the two top panels were drawn on top of each other. Figures
     with one grid are placed as before. (t/77)
+  - examples/example_png.pl (and .ja): the Marker styles panel uses the
+    default s (36) instead of s => 8, which drew the markers with radius 1.6.
 
 0.43  2026-10-19
   - twinx: the right label (set_right_ylabel, or the twin's ylabel) is

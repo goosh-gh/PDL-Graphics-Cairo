@@ -91,7 +91,6 @@ die "出力先ディレクトリが存在しません: $OUT\n" unless -d $OUT;
         $ax2->scatter(pdl($mx->at($i)), pdl($my->at($i)),
             marker => $markers[$i],
             color  => $mcolors[$i],
-            s      => 8,
             label  => $mlabels[$i],
         );
     }
