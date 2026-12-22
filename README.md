@@ -83,7 +83,7 @@ Each image is drawn by the script it links to (in `examples/`).
 - PNG (via [PDL::IO::PNG](https://github.com/goosh-gh/PDL-IO-PNG) when installed, otherwise Cairo's own PNG writer), PDF, SVG
 - Frames sent to `giza-server` are encoded as PNG in memory: with `PDL::IO::PNG::png_encode` when it is installed, otherwise with `Compress::Zlib`; figures with transparent pixels take the file-writing path above. `PDLCAIRO_PNG_LEVEL` sets the zlib level (default 1)
 - Interactive display via `giza-server` (persistent window with tabs, sliders, resize, cursor/pick). Slider values arrive normalized `[0,1]` (the client assigns each slider's meaning); `show_interactive(init => { 0 => ..., 1 => ... })` sets each slider's initial thumb position. With `cursor_overlay => 1`, `redraw_key => sub { my ($state) = @_; ...; return $string }` draws a frame on a mouse move or click only when that string (with the window size) changed, e.g. not while the mouse is over a button bar.
-- Interactive **3D mesh + point viewer** via `Driver::GS3D` (see [3D](#3d-drivergs3d) below) — triangle mesh surface (z-buffer Gouraud shading) with point markers, quaternion trackball rotation, wheel zoom; **macOS (Cocoa)** viewer (the Linux Xlib viewer does not render the 3D mesh)
+- Interactive **3D mesh + point viewer** via `Driver::GS3D` (see [3D](#3d-drivergs3d) below) — triangle mesh surface (z-buffer Gouraud shading) with point markers, quaternion trackball rotation, wheel zoom; drawn by both the macOS (Cocoa) and Linux (Xlib) viewers of `giza-server`
 - Interactive **grid scrub** via `show_grid_scrub` (`Driver::GS`) — double-click a subplot to open a zoomed child window; drag on the trace to mark that latency, draw a vertical line at the same latency in every parent subplot, and read out the point; the selection is kept after release and shared across all open child windows. With `main_scrub => 1` a click or drag on a panel of the grid itself selects the latency too. A panel whose Axes carries `$ax->{_scrub_skip} = 1` gets no latency line and is not a click target (for panels that are not a time axis, e.g. a scalp map); double-clicking it still opens it enlarged. With `static_key => sub { my ($state) = @_; ...; return $string }` the parent window draws everything but the `_scrub_skip` panels once, keeps it as a background and draws it again only when that string or the window size changes; each frame paints the background, the latency lines and the `_scrub_skip` panels. **macOS (Cocoa)** `giza-server` only (needs a build that reports 2D double-click and button-drag events). With `PDLCAIRO_DEBUG=1` each frame prints `frame: build=.. png=.. send=.. gap=.. events=.. age=..` (time in the render callback, PNG encoding, socket write, interval since the window's previous frame, input events received since then, age of the newest one) and `ack: ..ms after send`
 - Inline display in `App::PDL::Notebook` (via `$fig->to_inline`)
 
@@ -346,7 +346,8 @@ $drv->run;                              # blocks; drives the interactive loop
 | `'line'` | Scanline fill drawn as horizontal bars; no z-buffer, surface is see-through |
 | `'zbuffer'` | Software z-buffer Gouraud triangle rasteriser: per-vertex colour interpolation, correct occlusion, smooth shading |
 
-- Mesh colours (per face or per vertex) are shaded by a Lambert term; discrete mean-curvature grey shading (sulci dark / gyri light) is applied when curvature colours are supplied.
+- When `giza-server` reports that it can hold the mesh, the (fine) mesh is sent once and the server draws every frame with its z-buffer; `render` and `lod` then have no effect. They apply when the client draws the frames: an older server, or `GS3D_STAGE=A` in the environment. `PDLCAIRO_DEBUG=1` prints which of the two is used (`stage B` / `stage A`).
+- Mesh colours (per face or per vertex) are shaded by a Lambert term; per-vertex colours are given as `mesh => { ..., vcolors => $rgb }` (`[Nv,3]`, 0..1).
 - Adaptive level of detail: a coarse mesh while dragging, a fine mesh when idle (`lod => { coarse => \%m, fine => \%m }`).
 - `pivot => [x,y,z]` rotates and zooms about a chosen point (e.g. the mesh centroid), keeping the object centred.
 - Clicking a vertex picks it; hover reports the vertex `x,y,z` (and an area name through an `on_pick` / `on_hover` callback).
@@ -356,7 +357,7 @@ $drv->run;                              # blocks; drives the interactive loop
 
 ```bash
 GIZA_SERVER=/path/to/giza_server perl tools/demo_gs3d_nyhead.pl \
-    --lod --zbuffer --curv --recenter --pivot mesh \
+    --lod --render zbuffer --recenter \
     --elec /path/to/standard_1020.elc
 ```
 
@@ -377,7 +378,7 @@ primitives), so `giza-server` needs no change.
 sent to the Cocoa viewer) to Wavefront `.obj` or USD ASCII `.usda`, in MNI
 millimetre world coordinates. It writes:
 
-- the cortex mesh with per-vertex colours (curvature / activation);
+- the cortex mesh with per-vertex colours;
 - electrode markers as thin disc cylinders (8 mm diameter, 2 mm height)
   oriented to the scalp normal (radially outward from the head centre);
 - picked seed markers, in the seed palette;
@@ -399,7 +400,7 @@ The format core (`SceneExport`, `LabelGeom`) is pure Perl and covered by
 `t/33_scene_export.t` (26 tests) and `t/34_label_geom.t` (14 tests).
 
 Export is driven from the Cocoa giza-server viewer only (File → Export 3D as
-OBJ/USDA…). The Linux Xlib viewer does not render or export 3D.
+OBJ/USDA…). The Linux Xlib viewer has no 3D export.
 
 
 **Controls**
@@ -415,9 +416,9 @@ OBJ/USDA…). The Linux Xlib viewer does not render or export 3D.
 screen-right, Cz centred and nearest the viewer — the conventional EEG
 topographic orientation, seen from above.
 
-**Platforms:** the interactive 3D **mesh** rendering (z-buffer Gouraud, thick-fill,
-adaptive LOD) is implemented in the macOS (Cocoa) `giza-server` only; the Linux
-(Xlib) viewer does not render the 3D mesh. Neither viewer has pan. Requires a `giza-server` built with 3D support.
+**Platforms:** the interactive 3D **mesh** (z-buffer Gouraud) is drawn by both the macOS (Cocoa) and the Linux (Xlib) viewers of
+`giza-server`; the GTK viewer does not draw 3D. 3D export is in the Cocoa viewer
+only. Neither viewer has pan. Requires a `giza-server` built with 3D support.
 
 **Try it:**
 
@@ -524,9 +525,9 @@ matplotlib API coverage:
 | Normalization | ✅ Normalize, LogNorm, BoundaryNorm, TwoSlopeNorm |
 | Signal analysis | ✅ specgram (STFT, windowing, dB scale) |
 | Interactive (2D) | ✅ giza-server (tabs, sliders, resize, cursor/pick, zoom/pan on macOS; zoom on Xlib — pan incomplete) |
-| Interactive (3D) | ✅ `Driver::GS3D` — triangle mesh surface (z-buffer Gouraud) + point markers/labels, trackball rotation, wheel zoom, adaptive LOD, vertex pick. **macOS (Cocoa) only**; the Linux (Xlib) viewer does not render the 3D mesh. No pan |
+| Interactive (3D) | ✅ `Driver::GS3D` — triangle mesh surface (z-buffer Gouraud) + point markers/labels, trackball rotation, wheel zoom, adaptive LOD, vertex pick, on macOS (Cocoa) and Linux (Xlib); 3D export on macOS only. No pan |
 | Reactive controls | ✅ `param` / `button` / `on_change` bridge for App::PDL::Notebook |
-| 3D mesh surface (GS3D) | ✅ triangle mesh with z-buffer Gouraud + curvature shading (EEG / anatomy viewer); no general `surf`/`mesh` plotting command |
+| 3D mesh surface (GS3D) | ✅ triangle mesh with z-buffer Gouraud shading (EEG / anatomy viewer); no general `surf`/`mesh` plotting command |
 
 ---
 
