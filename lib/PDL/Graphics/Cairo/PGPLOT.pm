@@ -1524,7 +1524,7 @@ Migrate existing PGPLOT code to Cairo-based rendering with minimal changes.
 
 =head1 DEVICE STRINGS
 
-  "/OSX"        macOS native window (via gnuplot aqua)
+  "/OSX"        giza-server window (via Driver::GS)
   "/X11"        X11 window (via gnuplot x11)
   "/WXT"        wxWidgets window (via gnuplot wxt)
   "/PNG"        save to pgplot.png

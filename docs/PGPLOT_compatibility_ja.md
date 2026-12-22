@@ -35,7 +35,7 @@ pgend();
 
 | 指定 | 出力先 |
 |------|--------|
-| `/OSX` `/osx` | **macOS ネイティブ Cocoa ウィンドウ**（gnuplot 不要） |
+| `/OSX` `/osx` | [giza-server](https://github.com/goosh-gh/giza-server) のウィンドウ（gnuplot 不要） |
 | `/PNG` | pgplot.png |
 | `file.png/PNG` | file.png |
 | `/PDF` | pgplot.pdf |
@@ -45,15 +45,16 @@ pgend();
 | `/AQT` `/AQUA` | gnuplot aqua 経由（AquaTerm、macOS） |
 | `/WXT` | gnuplot wxt 経由 |
 
-### macOS ネイティブウィンドウ（`/osx`）
+### giza-server のウィンドウ（`/osx`）
 
-`/osx` は `pdlcairo_viewer`（`make` でビルド）を直接使用します。
-gnuplot・AquaTerm は不要で、`tight_layout()` も自動的に呼ばれます。
+`/osx` は別プログラムの `giza_server`（`Driver::GS`）で表示します。
+gnuplot・AquaTerm は不要です。PGPLOT のパネル配置をそのまま使います
+（`tight_layout()` は呼ばれません）。
 
 ```perl
 pgbegin(0, "/osx", 1, 1);
 # ... 描画コマンド ...
-pgend();   # ネイティブ Cocoa ウィンドウを表示、閉じるまでブロック
+pgend();   # giza-server のウィンドウに図を表示
 ```
 
 ## 環境変数
@@ -63,14 +64,17 @@ pgend();   # ネイティブ Cocoa ウィンドウを表示、閉じるまでブ
 | `PGPLOT_BACKGROUND` | `black` で黒背景・白前景（デフォルト: white） |
 | `PGPLOT_DEV` | デフォルトデバイス（pgbegin のデバイス未指定時） |
 | `PGPLOT_XW_WINDOW` | ウィンドウ geometry（gnuplot 経由時） |
-| `PDLCAIRO_VIEWER` | `pdlcairo_viewer` バイナリのフルパスを指定（上書き） |
+| `GIZA_SERVER` | `giza_server` バイナリのフルパスを指定（上書き） |
 
 ## フォントについて
 
-描画フォントは Pango のデフォルト（通常 DejaVu Sans）を使用します。
-変更するには `lib/PDL/Graphics/Cairo/Driver/Cairo.pm` の
-`set_font()` 内の `Pango::FontDescription` のフォント名を変更してください。
-将来的には環境変数 `PGPLOT_FONT_FAMILY` での指定に対応できるかもしれません。
+描画フォントは `PDL::Graphics::Cairo` の `rcParams('font.family')`
+（既定は `Helvetica Neue`）です。`pgbegin` の前に設定します。
+
+```perl
+use PDL::Graphics::Cairo qw(rcParams);
+rcParams('font.family', 'DejaVu Sans');
+```
 
 ---
 
@@ -196,14 +200,14 @@ pgend();   # ネイティブ Cocoa ウィンドウを表示、閉じるまでブ
 | `cpgconb/cons` | cpgcont で代替 |
 | `cpgeras` | 新しい Figure を作成して代替 |
 | `cpgqcf/qfs/qcs/qah/qhs/qinf` | 固定値を返す |
-| `cpgsah` | arrowhead スタイル記録のみ（描画は未反映） |
+| `cpgsah` | arrowhead スタイルの記録のみ（矢印は固定の形で描く） |
 
 ---
 
-### 🆕 新規実装（テスト未実施）
+### 実装済み（結果を確かめるテストなし）
 
-**注意: 以下の関数は実装済みですが、実際の PGPLOT スクリプトでの
-動作テストが未実施です。使用時は動作確認をお願いします。**
+**以下の関数の結果は、テストで確かめていません。使用時は動作を
+確認してください。**
 
 | 関数 | 説明 | 備考 |
 |------|------|------|
@@ -287,11 +291,11 @@ pgpap(13, 0.75);             # 13インチ幅、アスペクト比 0.75
 
 ## 制限事項
 
-- `cpgconb/cons` は `cpgcont` で代替（完全な等値線アルゴリズム未実装）
-- `cpgwedg` はカラーバーとして表示（詳細スタイル指定は未対応）
+- `cpgconb/cons` は `cpgcont` と同じで、塗りつぶし等高線（`contourf`）を描く。渡した等高線の値は使われない
+- `cpgwedg` はカラーバーとして表示（詳細なスタイルの指定はできない）
 - gnuplot 経由のインタラクティブ表示は gnuplot が別途必要
-- `/osx` は `pdlcairo_viewer`（`make` でビルド）が必要（macOS のみ）
-- `cpgsah` arrowhead スタイルは記録されるが描画には未反映
+- `/osx` には別途インストールする `giza_server` が必要
+- `cpgsah` arrowhead スタイルは記録されるが描画には使われない
 
 ---
 
@@ -303,7 +307,7 @@ Pango          # 必須（テキスト描画）
 Moo            # 必須
 PDL            # 必須
 gnuplot        # 任意（/XW /AQT /WXT インタラクティブ表示）
-pdlcairo_viewer # 任意（/OSX ネイティブ表示、macOS のみ）
+giza_server    # 任意（/OSX の表示）
 ```
 
 ---

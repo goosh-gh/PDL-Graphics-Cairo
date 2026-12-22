@@ -43,20 +43,21 @@ pgend();
 | `/PDF` | pgplot.pdf |
 | `/SVG` | pgplot.svg |
 | `/PS` `/CPS` | pgplot.pdf (PDF substitute) |
-| `/OSX` `/osx` | **macOS native Cocoa window** (no gnuplot required) |
+| `/OSX` `/osx` | Window of [giza-server](https://github.com/goosh-gh/giza-server) (no gnuplot required) |
 | `/XW` `/XWIN` `/X11` | Interactive via gnuplot x11 |
 | `/AQT` `/AQUA` | Interactive via gnuplot aqua (AquaTerm, macOS) |
 | `/WXT` | Interactive via gnuplot wxt |
 
-### macOS Native Window (`/osx`)
+### giza-server Window (`/osx`)
 
-`/osx` uses `pdlcairo_viewer` (built by `make`) directly — no gnuplot or
-AquaTerm required. `tight_layout()` is called automatically.
+`/osx` displays through `giza_server` (`Driver::GS`), a separate program; no
+gnuplot or AquaTerm is required. The PGPLOT panel layout is used as it is
+(`tight_layout()` is not called).
 
 ```perl
 pgbegin(0, "/osx", 1, 1);
 # ... plot commands ...
-pgend();   # displays native Cocoa window, blocks until closed
+pgend();   # displays the figure in a giza-server window
 ```
 
 ## Environment Variables
@@ -66,14 +67,17 @@ pgend();   # displays native Cocoa window, blocks until closed
 | `PGPLOT_BACKGROUND` | `black` = black background, white foreground (default: white) |
 | `PGPLOT_DEV` | Default device when pgbegin device is empty |
 | `PGPLOT_XW_WINDOW` | Window geometry string (gnuplot interactive) |
-| `PDLCAIRO_VIEWER` | Full path to `pdlcairo_viewer` binary (override) |
+| `GIZA_SERVER` | Full path to the `giza_server` binary (override) |
 
 ## Fonts
 
-The rendering font is Pango default (typically DejaVu Sans).
-To change it, modify `lib/PDL/Graphics/Cairo/Driver/Cairo.pm`,
-specifically the `Pango::FontDescription` in `set_font()`.
-Support for a `PGPLOT_FONT_FAMILY` environment variable may be added in the future.
+The font family is `rcParams('font.family')` of `PDL::Graphics::Cairo`
+(default `Helvetica Neue`). Set it before `pgbegin`:
+
+```perl
+use PDL::Graphics::Cairo qw(rcParams);
+rcParams('font.family', 'DejaVu Sans');
+```
 
 ---
 
@@ -199,14 +203,14 @@ Work with limitations; substitute behavior provided.
 | `cpgconb/cons` | Handled by cpgcont |
 | `cpgeras` | Creates new Figure |
 | `cpgqcf/qfs/qcs/qah/qhs/qinf` | Returns fixed default values |
-| `cpgsah` | Records arrowhead style (not yet reflected in drawing) |
+| `cpgsah` | Records the arrowhead style; arrows are drawn with a fixed head |
 
 ---
 
-### 🆕 Newly Implemented — Not Yet Tested in Real Scripts
+### Implemented, Without Tests of Their Results
 
-**Warning: The following functions have been implemented but have NOT been
-tested with actual PGPLOT scripts. Please verify behavior before use.**
+**The test suite does not check the results of these functions. Verify the
+behavior before use.**
 
 | Function | Description | Notes |
 |----------|-------------|-------|
@@ -290,11 +294,11 @@ matching original PGPLOT behavior when `nxsub` is negative.
 
 ## Known Limitations
 
-- `cpgconb/cons`: delegated to `cpgcont` (full marching-squares not implemented)
+- `cpgconb/cons`: same as `cpgcont`, which draws filled contours (`contourf`) and does not use the contour levels passed to it
 - `cpgwedg`: shown as color bar (detailed style options not supported)
 - Interactive display via gnuplot requires gnuplot installed separately
-- `/osx` requires `pdlcairo_viewer` built by `make` (macOS only)
-- `cpgsah` arrowhead style is recorded but not yet applied to arrow drawing
+- `/osx` requires `giza_server`, installed separately
+- `cpgsah` arrowhead style is recorded but not applied to arrow drawing
 
 ## Dependencies
 
@@ -304,7 +308,7 @@ Pango          # required (text rendering)
 Moo            # required
 PDL            # required
 gnuplot        # optional (for /XW /AQT /WXT interactive display)
-pdlcairo_viewer # optional (for /OSX native display, macOS only)
+giza_server    # optional (for /OSX display)
 ```
 
 ---
