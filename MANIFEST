@@ -1,4 +1,6 @@
 .gitignore
+AI_POLICY.ja.md
+AI_POLICY.md
 Changes
 docs/gnuplot_compatibility.md
 docs/matplotlib_comparison.md
