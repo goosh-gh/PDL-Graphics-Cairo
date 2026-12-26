@@ -9,6 +9,10 @@ use warnings;
 use PDL;
 use PDL::Graphics::Cairo qw(figure subplots);
 
+# the same random numbers on every run
+CORE::srand(12345);
+(PDL->can('srandom') || PDL->can('srand'))->(12345);
+
 my $PI = 3.14159265358979;
 
 # von Mises 分布: 円周上のチューニングカーブの標準的なモデル。
@@ -104,10 +108,9 @@ sub von_mises_tuning {
 
     # Box-Muller的な近似でvon Mises風の位相サンプルを生成
     # (簡易的に正規分布をラップして円周上に押し込む)
-    srand(42);   # 再現性のため固定シード
     my @phases;
     for (1 .. $n_events) {
-        my $u1 = rand(); my $u2 = rand();
+        my $u1 = CORE::rand(); my $u2 = CORE::rand();
         my $z = sqrt(-2*log($u1)) * cos(2*$PI*$u2);
         my $phase = $mean_phase + $z / sqrt($concentration);
         # -pi..pi に正規化

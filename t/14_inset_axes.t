@@ -4,6 +4,9 @@ use Test::More;
 use PDL;
 use PDL::Graphics::Cairo qw(figure subplots);
 
+# the same random numbers on every run
+CORE::srand(12345);
+
 # ----------------------------------------------------------------
 # 1. inset_axes returns an Axes object
 # ----------------------------------------------------------------
@@ -104,12 +107,12 @@ use PDL::Graphics::Cairo qw(figure subplots);
 # ----------------------------------------------------------------
 {
     my ($fig, $ax) = subplots(1,1, width=>600, height=>500);
-    $ax->scatter(pdl(map { rand()*10 } 1..50),
-                 pdl(map { rand()*10 } 1..50));
+    $ax->scatter(pdl(map { CORE::rand()*10 } 1..50),
+                 pdl(map { CORE::rand()*10 } 1..50));
     $fig->tight_layout;
 
     my $axin = $ax->inset_axes([0.05, 0.6, 0.35, 0.35]);
-    $axin->hist(pdl(map { rand()*10 } 1..50), bins=>8);
+    $axin->hist(pdl(map { CORE::rand()*10 } 1..50), bins=>8);
     $axin->title('Histogram');
     $fig->tight_layout;
 

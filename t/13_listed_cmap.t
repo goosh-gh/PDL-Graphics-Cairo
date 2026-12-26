@@ -5,6 +5,9 @@ use PDL;
 use PDL::Graphics::Cairo qw(figure subplots ListedColormap Normalize LogNorm BoundaryNorm TwoSlopeNorm);
 use PDL::Graphics::Cairo::ListedColormap;
 
+# the same random numbers on every run
+CORE::srand(12345);
+
 # ================================================================
 # ListedColormap
 # ================================================================
@@ -155,7 +158,7 @@ use PDL::Graphics::Cairo::ListedColormap;
     my $cmap = ListedColormap(['blue','red','yellow','green']);
     eval {
         $ax->scatter(pdl(1..10), pdl(1..10),
-            c    => pdl(map { rand() } 1..10),
+            c    => pdl(map { CORE::rand() } 1..10),
             cmap => $cmap);
         $fig->tight_layout;
         my $tmp = "/tmp/listed_scatter_$$.png";
@@ -172,8 +175,8 @@ use PDL::Graphics::Cairo::ListedColormap;
     my ($fig, $ax) = subplots(1,1, width=>400, height=>300);
     my $cmap = ListedColormap([[0,0,1],[0,1,0],[1,0,0],[1,1,0]]);
     eval {
-        $ax->hexbin(pdl(map { rand()*10 } 1..100),
-                    pdl(map { rand()*10 } 1..100),
+        $ax->hexbin(pdl(map { CORE::rand()*10 } 1..100),
+                    pdl(map { CORE::rand()*10 } 1..100),
                     cmap => $cmap, gridsize=>10);
         $fig->tight_layout;
         my $tmp = "/tmp/listed_hexbin_$$.png";
@@ -226,11 +229,11 @@ use PDL::Graphics::Cairo::ListedColormap;
 {
     my ($fig, $ax) = subplots(1,1, width=>500, height=>400);
     my $norm = TwoSlopeNorm(vmin=>-10, vcenter=>0, vmax=>20);
-    my @vals = map { -10 + rand()*30 } 1..50;
+    my @vals = map { -10 + CORE::rand()*30 } 1..50;
     my @cols = map { $norm->call($_) } @vals;
     eval {
-        $ax->scatter(pdl(map { rand()*10 } 1..50),
-                     pdl(map { rand()*10 } 1..50),
+        $ax->scatter(pdl(map { CORE::rand()*10 } 1..50),
+                     pdl(map { CORE::rand()*10 } 1..50),
                      c    => pdl(@cols),
                      cmap => 'RdBu');
         $fig->tight_layout;

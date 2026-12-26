@@ -12,6 +12,9 @@
 use strict; use warnings;
 use Test::More;
 
+# the same random numbers on every run
+CORE::srand(12345);
+
 my $src = 'lib/PDL/Graphics/Cairo/Driver/GS3D.pm';
 for (my $i=0; $i<@ARGV; $i++) { $src = $ARGV[$i+1] if $ARGV[$i] eq '--src'; }
 -f $src or plan skip_all => "source not found: $src";
@@ -74,10 +77,10 @@ my $Ri = qR(1,0,0,0);
 ok(Rdiag($Ri,1,1,1),   'identity(1,0,0,0) → R=I');
 ok(!near($Rs->[0][0],$Ri->[0][0]), 'seed と identity は別物(§5: 流用不可)');
 
-srand(42); my $q=[1,0,0,0];
-for (1..2000){ my @a=(rand()*2-1,rand()*2-1,rand()*2-1);
+my $q=[1,0,0,0];
+for (1..2000){ my @a=(CORE::rand()*2-1,CORE::rand()*2-1,CORE::rand()*2-1);
   my $n=sqrt($a[0]**2+$a[1]**2+$a[2]**2)||1; @a=map{$_/$n}@a;
-  $q=qnorm(qmul(qaa(@a,(rand()-0.5)*0.2),$q)); }   # world軸 左合成 + 正規化
+  $q=qnorm(qmul(qaa(@a,(CORE::rand()-0.5)*0.2),$q)); }   # world軸 左合成 + 正規化
 my $R=qR(@$q); my $oe=orthoerr($R);
 cmp_ok($oe,'<',1e-10, sprintf('2000step 後も直交性維持 (max|R^T R - I|=%.2e)',$oe));
 ok(near(det3($R),1,1e-9), '累積後も det=+1');

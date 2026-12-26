@@ -129,6 +129,10 @@ Revision history for PDL-Graphics-Cairo
   - The POD of figure and subplots gave figsize in pixels; it is in inches.
   - PDL::Graphics::Cairo::ColorMap no longer offers to export colormap, a
     function that does not exist.
+  - The examples, tests and tools that use random numbers draw the same ones
+    on every run. PDL's grandom and random are seeded with srandom, or with
+    srand before PDL 2.090; six examples called a plain srand, which has not
+    seeded them since, and the others had no seed. (t/79)
 
 0.43  2026-10-19
   - twinx: the right label (set_right_ylabel, or the twin's ylabel) is

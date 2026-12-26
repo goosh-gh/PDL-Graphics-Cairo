@@ -31,6 +31,9 @@ use PDL::Graphics::Cairo qw(figure);
 use PDL::Graphics::Cairo::Driver::GS;
 use PDL::Graphics::Cairo::LTTB qw(lttb);
 
+# the same random numbers on every run
+(PDL->can('srandom') || PDL->can('srand'))->(12345);
+
 # ─── 1. チャンネル配置（10-20 国際配置、ERP 実験でよく使う20ch）───
 # グリッド上の (行, 列) インデックス（0始まり）
 # 空きマスは undef
@@ -88,7 +91,6 @@ if (@ARGV && -f $ARGV[0]) {
 
     # ベースEEG: 1/fノイズ近似 = ランダム + ローパス風
     my @channels;
-    srand(42);
     for my $i (0 .. $N_CH - 1) {
         # ピンクノイズ近似: ランダムウォーク + 低周波成分
         my $noise  = grandom($n_samples) * 15;            # μV

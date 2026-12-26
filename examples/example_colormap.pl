@@ -9,6 +9,9 @@ use PDL::Graphics::Cairo qw(figure subplots
                              ListedColormap Normalize LogNorm
                              BoundaryNorm TwoSlopeNorm);
 
+# the same random numbers on every run
+(PDL->can('srandom') || PDL->can('srand'))->(12345);
+
 my $PI = 3.14159265358979;
 
 # ============================================================

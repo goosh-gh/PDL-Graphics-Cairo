@@ -15,7 +15,8 @@ use warnings;
 use PDL;
 use PDL::Graphics::Cairo qw(figure subplots);
 
-srand(42);
+# the same random numbers on every run
+(PDL->can('srandom') || PDL->can('srand'))->(12345);
 
 my $term_arg = $ARGV[0] // '';
 sub show_fig {

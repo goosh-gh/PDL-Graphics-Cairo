@@ -43,6 +43,10 @@ use PDL;
 use PDL::Graphics::Cairo qw(figure subplots);
 use PDL::Graphics::Cairo::PGPLOT qw(:all);
 
+# the same random numbers on every run
+CORE::srand(12345);
+(PDL->can('srandom') || PDL->can('srand'))->(12345);
+
 my $PI = 3.14159265358979;
 
 # このサンプルは PGPLOT_BACKGROUND の設定に関係なく白背景を使います。
@@ -117,7 +121,7 @@ if ($term_arg eq 'pgplot_xw') {
             sub { sin($_[0]) + cos($_[0]) },
             sub { sin($_[0]*3) * exp(-$_[0]/5) },
             sub { sin($_[0]) > 0 ? 1 : -1 },
-            sub { sin($_[0]) + (rand()-0.5)*0.3 },
+            sub { sin($_[0]) + (CORE::rand()-0.5)*0.3 },
         );
 
         for my $i (0..$#titles) {

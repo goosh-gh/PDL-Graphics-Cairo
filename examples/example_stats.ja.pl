@@ -19,8 +19,8 @@ use warnings;
 use PDL;
 use PDL::Graphics::Cairo qw(figure subplots);
 
-# 再現性のための乱数シード（PDL は srand を使う）
-srand(42);
+# the same random numbers on every run
+(PDL->can('srandom') || PDL->can('srand'))->(12345);
 
 # =============================================================
 # 共通テストデータ

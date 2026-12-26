@@ -25,6 +25,10 @@ use warnings;
 use PDL;
 use utf8;
 use open qw(:std :utf8);
+
+# the same random numbers on every run
+(PDL->can('srandom') || PDL->can('srand'))->(12345);
+
 binmode(STDOUT, ':utf8');
 binmode(STDERR, ':utf8');
 use PDL::Graphics::Cairo qw(figure);
@@ -129,7 +133,6 @@ if (@ARGV && -f $ARGV[0] && $ARGV[0] =~ /\.eeg$/i) {
     );
     my $N = scalar @CH_NAMES;
     my @channels;
-    srand(42);
     for my $i (0 .. $N-1) {
         my $noise = grandom($n_samples) * 15;
         my $alpha = sin(sequence($n_samples) * (2*3.14159*10/$srate) + $i*0.5) * 20;

@@ -4,6 +4,9 @@ use Test::More;
 use PDL;
 use PDL::Graphics::Cairo qw(figure subplots);
 
+# the same random numbers on every run
+(PDL->can('srandom') || PDL->can('srand'))->(12345);
+
 # ----------------------------------------------------------------
 # 1. specgram queues a command
 # ----------------------------------------------------------------

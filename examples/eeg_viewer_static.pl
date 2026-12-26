@@ -22,6 +22,9 @@ use PDL;
 use PDL::Graphics::Cairo qw(figure);
 use PDL::Graphics::Cairo::LTTB qw(lttb);
 
+# the same random numbers on every run
+(PDL->can('srandom') || PDL->can('srand'))->(12345);
+
 # ── @LAYOUT（eeg_viewer.pl と完全一致を保つこと）──────────────────
 my @LAYOUT = (
     { r=>0, c=>1, name=>'Fp1' },
@@ -48,9 +51,8 @@ my $N_CH      = scalar @LAYOUT;
 my $srate     = 1000;
 my $n_samples = 2000;
 
-# ── 合成データ（eeg_viewer.pl と同一 srand/アルゴリズム）──────────
+# ── 合成データ（eeg_viewer.pl と同一 seed/アルゴリズム）──────────
 my @channels;
-srand(42);
 for my $i (0 .. $N_CH - 1) {
     my $noise  = grandom($n_samples) * 15;
     my $alpha  = sin(sequence($n_samples) * (2*3.14159*10/$srate)) * 20;

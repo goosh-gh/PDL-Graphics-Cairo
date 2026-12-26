@@ -4,6 +4,9 @@ use Test::More;
 use PDL;
 use PDL::Graphics::Cairo qw(figure subplots);
 
+# the same random numbers on every run
+CORE::srand(12345);
+
 # ================================================================
 # TICK FORMATTER
 # ================================================================
@@ -85,7 +88,7 @@ use PDL::Graphics::Cairo qw(figure subplots);
 # ----------------------------------------------------------------
 {
     my ($fig, $ax) = subplots(1,1, width=>500, height=>400);
-    $ax->scatter(pdl(map { rand() } 1..20), pdl(map { rand() } 1..20));
+    $ax->scatter(pdl(map { CORE::rand() } 1..20), pdl(map { CORE::rand() } 1..20));
     $ax->xaxis_formatter(sub { sprintf "%.2f", $_[0] });
     $ax->yaxis_formatter(sub { sprintf "%.2f", $_[0] });
     $fig->tight_layout;
@@ -159,10 +162,10 @@ use PDL::Graphics::Cairo qw(figure subplots);
 {
     my ($fig, $ax) = subplots(1,1, width=>500, height=>450);
     # Generate clustered data
-    my @xd = map { 2 + rand()*2 } 1..200;
-    my @yd = map { 3 + rand()*2 } 1..200;
-    push @xd, map { 5 + rand()*2 } 1..100;
-    push @yd, map { 5 + rand()*2 } 1..100;
+    my @xd = map { 2 + CORE::rand()*2 } 1..200;
+    my @yd = map { 3 + CORE::rand()*2 } 1..200;
+    push @xd, map { 5 + CORE::rand()*2 } 1..100;
+    push @yd, map { 5 + CORE::rand()*2 } 1..100;
     $ax->hexbin(pdl(@xd), pdl(@yd), gridsize=>15, cmap=>'viridis');
     $ax->xlabel('X'); $ax->ylabel('Y');
     $ax->title('Hexbin density');
@@ -179,8 +182,8 @@ use PDL::Graphics::Cairo qw(figure subplots);
 # ----------------------------------------------------------------
 {
     my ($fig, $ax) = subplots(1,1, width=>500, height=>450);
-    my @xd = map { rand()*10 } 1..500;
-    my @yd = map { rand()*10 } 1..500;
+    my @xd = map { CORE::rand()*10 } 1..500;
+    my @yd = map { CORE::rand()*10 } 1..500;
     $ax->hexbin(pdl(@xd), pdl(@yd), gridsize=>20, cmap=>'plasma', mincnt=>2);
     $fig->tight_layout;
     my $tmp = "/tmp/hexbin_plasma_$$.png";
@@ -194,8 +197,8 @@ use PDL::Graphics::Cairo qw(figure subplots);
 # ----------------------------------------------------------------
 {
     my ($fig, $ax) = subplots(1,1, width=>500, height=>450);
-    my @xd = map { rand()*4 } 1..300;
-    my @yd = map { rand()*4 } 1..300;
+    my @xd = map { CORE::rand()*4 } 1..300;
+    my @yd = map { CORE::rand()*4 } 1..300;
     $ax->hexbin(pdl(@xd), pdl(@yd), gridsize=>12, cmap=>'inferno');
     $ax->xaxis_formatter(sub { sprintf "%.1f", $_[0] });
     $ax->yaxis_formatter(sub { sprintf "%.1f", $_[0] });

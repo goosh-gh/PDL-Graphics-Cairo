@@ -4,6 +4,9 @@ use Test::More;
 use PDL;
 use PDL::Graphics::Cairo qw(figure subplots style);
 
+# the same random numbers on every run
+(PDL->can('srandom') || PDL->can('srand'))->(12345);
+
 style('default');
 
 my $pi = 3.14159265358979;

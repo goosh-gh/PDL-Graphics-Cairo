@@ -8,6 +8,9 @@ use warnings;
 use PDL;
 use PDL::Graphics::Cairo qw(figure subplots ListedColormap);
 
+# the same random numbers on every run
+(PDL->can('srandom') || PDL->can('srand'))->(12345);
+
 my $PI = 3.14159265358979;
 
 # ============================================================

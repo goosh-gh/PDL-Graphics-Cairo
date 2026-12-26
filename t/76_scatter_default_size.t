@@ -4,6 +4,9 @@ use Test::More;
 use PDL;
 use PDL::Graphics::Cairo qw(figure style);
 
+# the same random numbers on every run
+(PDL->can('srandom') || PDL->can('srand'))->(12345);
+
 # scatter の s は matplotlib と同じく点の面積(pt^2)。既定は matplotlib の
 # rcParams['lines.markersize'] ** 2 = 6 ** 2 = 36 で、半径は sqrt(36/pi) = 3.385。
 # 4 だった頃は半径 1.13 で、線に重ねると点に見えなかった(2026-12-21)。

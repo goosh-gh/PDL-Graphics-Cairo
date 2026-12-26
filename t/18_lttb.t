@@ -12,6 +12,9 @@ use Test::More;
 use PDL;
 use PDL::Graphics::Cairo::LTTB qw(lttb lttb_step);
 
+# the same random numbers on every run
+(PDL->can('srandom') || PDL->can('srand'))->(12345);
+
 # ── 1. パススルー: データ点数 ≤ n_out ──────────────────────────────
 {
     my $x = sequence(10);
