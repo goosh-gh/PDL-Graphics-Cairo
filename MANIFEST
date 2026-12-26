@@ -147,6 +147,17 @@ t/63_grid_static_key.t
 t/64_gs3d_tri_count.t
 t/65_twin_shared_limits.t
 t/66_marker_after_text.t
+t/68_gs3d_utf8_label.t
+t/69_gs3d_tris_pdl.t
+t/70_gs3d_stage_b.t
+t/71_gs3d_play.t
+t/72_specgram_values.t
+t/73_kde_values.t
+t/74_hist_values.t
+t/75_sd_with_pdl_stats.t
+t/76_scatter_default_size.t
+t/77_mixed_subplot_grids.t
+t/78_marker_styles.t
 t/79_random_seed.t
 t/80_options_take_effect.t
 t/pdldoc.t
@@ -155,6 +166,7 @@ tools/verify_gs3d.pl
 tools/verify_gs3d_projection.pl
 tools/demo_gs3d_mesh.pl
 tools/demo_gs3d_nyhead.pl
+tools/demo_gs3d_play.pl
 tools/verify_gs3d_mesh.pl
 tools/verify_grid_scrub.pl
 lib/PDL/Graphics/Cairo/TextLayout.pm

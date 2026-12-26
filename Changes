@@ -1,6 +1,6 @@
 Revision history for PDL-Graphics-Cairo
 
-(unreleased)
+0.44  2026-12-26
   - line(..., decimate => 'm4') draws, for each pixel column of the plot
     area, the first, minimum, maximum and last point (M4). The columns come
     from the transform at draw time, so they stay right after tight_layout
@@ -150,6 +150,8 @@ Revision history for PDL-Graphics-Cairo
     bar and barh takes a color name.
   - image_frac_to_data and data_to_image_frac are right on logarithmic axes.
     (t/80)
+  - Makefile.PL lists Test::PDL, which t/69 to t/74 use, and MANIFEST lists
+    t/68 to t/78 and tools/demo_gs3d_play.pl.
 
 0.43  2026-10-19
   - twinx: the right label (set_right_ylabel, or the twin's ylabel) is

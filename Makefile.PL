@@ -31,6 +31,7 @@ WriteMakefile(
     },
     TEST_REQUIRES => {
         'Test::More' => '0.98',
+        'Test::PDL'  => '0',
     },
     META_MERGE => {
         'meta-spec' => { version => 2 },
