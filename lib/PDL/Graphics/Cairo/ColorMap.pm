@@ -173,6 +173,40 @@ sub lut {
 
 1;
 
+# ------------------------------------------------------------------
+# The colours of contourf with levels: one colour per band, that of the middle of the band
+# in the original colormap. The colorbar asks rgb_at, contourf band_colors. Internal.
+package PDL::Graphics::Cairo::ColorMap::Banded;
+
+use PDL;
+our @ISA = 'PDL::Graphics::Cairo::ColorMap';
+
+sub new {
+    my ($class, %o) = @_;
+    my ($lo, $hi) = map { ref $_ ? $_->sclr : $_ } @o{qw(vmin vmax)};
+    $hi = $lo + 1 if $hi == $lo;
+    my @e   = map { ($_ - $lo) / ($hi - $lo) } $o{edges}->list;
+    my @rgb = map { my $t = ($e[$_] + $e[$_+1]) / 2;
+                    [ $o{cmap}->rgb_at($t < 0 ? 0 : $t > 1 ? 1 : $t) ] } 0 .. $#e - 1;
+    return bless { edges => \@e, rgb => \@rgb }, $class;
+}
+
+sub rgb_at {
+    my ($self, $t) = @_;
+    my $e = $self->{edges};
+    my $i = 0;
+    $i++ while $i < $#{ $self->{rgb} } && $t >= $e->[$i+1];
+    return @{ $self->{rgb}[$i] };
+}
+
+# three ndarrays: red, green and blue of the bands
+sub band_colors {
+    my ($self) = @_;
+    return pdl($self->{rgb})->xchg(0, 1)->dog;
+}
+
+1;
+
 __END__
 
 =head1 NAME

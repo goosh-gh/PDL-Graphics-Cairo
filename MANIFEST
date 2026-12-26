@@ -49,6 +49,7 @@ lib/PDL/Graphics/Cairo/Axes.pm
 lib/PDL/Graphics/Cairo/Axes/Decor.pm
 lib/PDL/Graphics/Cairo/Axes/Render/Bar.pm
 lib/PDL/Graphics/Cairo/Axes/Render/Basic.pm
+lib/PDL/Graphics/Cairo/Axes/Render/Field.pm
 lib/PDL/Graphics/Cairo/Axes/Render/Image.pm
 lib/PDL/Graphics/Cairo/Axes/Render/Stats.pm
 lib/PDL/Graphics/Cairo/Axes/Render/Text.pm
@@ -147,6 +148,7 @@ t/64_gs3d_tri_count.t
 t/65_twin_shared_limits.t
 t/66_marker_after_text.t
 t/79_random_seed.t
+t/80_options_take_effect.t
 t/pdldoc.t
 tools/demo_gs3d_electrodes.pl
 tools/verify_gs3d.pl

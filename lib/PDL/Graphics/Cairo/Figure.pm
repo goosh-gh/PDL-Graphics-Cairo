@@ -431,6 +431,14 @@ sub set_suptitle { my ($self, $title, %opt) = @_; $self->suptitle($title, %opt) 
 sub _render_to {
     my ($self, $driver, %o) = @_;
 
+    local $PDL::Graphics::Cairo::Axes::FIGURE_HAS_COLOR = defined $self->{_facecolor};
+    if (defined $self->{_facecolor}) {
+        $driver->set_color(
+            @{ PDL::Graphics::Cairo::Axes->_parse_color($self->{_facecolor}) }, 1);
+        $driver->rect_fill(0, 0, $self->width, $self->height);
+        $driver->set_color(0, 0, 0, 1);
+    }
+
     if (($self->{_suptitle_text} // '') ne '') {
         $driver->set_font(size => $self->_suptitle_fontsize, weight => 'bold');
         $driver->set_color(0,0,0);
@@ -1644,9 +1652,11 @@ C<va>, C<fontsize>, C<weight>, C<color>, C<angle>, C<alpha>.
 
 =for ref
 
-Keep a background color for the figure; the drawing does not use it.
+Set the background color of the figure.
 
-  $fig->set_facecolor('white');
+  $fig->set_facecolor('#dde8f0');
+
+Panels without a color of their own stay white.
 
 =head2 clf
 

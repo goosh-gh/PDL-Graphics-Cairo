@@ -141,7 +141,7 @@ sub _render_fill_between {
 
     if (defined $cmd->{mask}) {
         my $mask = $cmd->{mask};
-        $mask = pdl($mask) unless $mask->isa('PDL');
+        $mask = pdl($mask) unless UNIVERSAL::isa($mask, 'PDL');
         my $n = $x->nelem;
         # 連続した True 区間を抽出して、それぞれ polygon を描く
         my $in_seg = 0;
@@ -192,12 +192,17 @@ sub _render_step {
     my @xs = list($cmd->{x});
     my @ys = list($cmd->{y});
     my (@sx, @sy);
-    if ($cmd->{where} eq 'pre') {
+    if ($cmd->{where} eq 'pre') {       # y[i] from x[i-1] to x[i]
         for my $i (0 .. $#xs) {
-            if ($i > 0) { push @sx, $xs[$i]; push @sy, $ys[$i-1]; }
+            if ($i > 0) { push @sx, $xs[$i-1]; push @sy, $ys[$i]; }
             push @sx, $xs[$i]; push @sy, $ys[$i];
         }
-    } else {  # post
+    } elsif ($cmd->{where} eq 'mid') {  # the jumps halfway between the points
+        for my $i (0 .. $#xs) {
+            push @sx, $i ? ($xs[$i-1] + $xs[$i]) / 2 : $xs[$i];            push @sy, $ys[$i];
+            push @sx, $i < $#xs ? ($xs[$i] + $xs[$i+1]) / 2 : $xs[$i];     push @sy, $ys[$i];
+        }
+    } else {                            # post: y[i] from x[i] to x[i+1]
         for my $i (0 .. $#xs) {
             push @sx, $xs[$i]; push @sy, $ys[$i];
             if ($i < $#xs) { push @sx, $xs[$i+1]; push @sy, $ys[$i]; }
@@ -235,7 +240,9 @@ sub _render_hline {
     $b->set_color(@{$cmd->{color}});
     $b->set_linewidth($cmd->{lw});
     $b->set_linestyle($cmd->{ls}, $cmd->{lw});
-    $b->line_seg($ml, $yp, $mr, $yp);
+    my ($x1, $x2) = defined $cmd->{from}      # hlines with xmin and xmax
+        ? map { $tr->x(pdl($_))->at(0) } @$cmd{qw(from to)} : ($ml, $mr);
+    $b->line_seg($x1, $yp, $x2, $yp);
     $b->set_linestyle('solid');
 }
 
@@ -245,7 +252,9 @@ sub _render_vline {
     $b->set_color(@{$cmd->{color}});
     $b->set_linewidth($cmd->{lw});
     $b->set_linestyle($cmd->{ls}, $cmd->{lw});
-    $b->line_seg($xp, $mt, $xp, $mb);
+    my ($y1, $y2) = defined $cmd->{from}      # vlines with ymin and ymax
+        ? map { $tr->y(pdl($_))->at(0) } @$cmd{qw(from to)} : ($mt, $mb);
+    $b->line_seg($xp, $y1, $xp, $y2);
     $b->set_linestyle('solid');
 }
 

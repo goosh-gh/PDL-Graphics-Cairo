@@ -69,7 +69,8 @@ sub _draw_twin_xaxis {
 
     $b->set_font(size => 10);
     my $prev_xp_right = -9999;  # 直前に描いたラベルの右端(px)
-    for my $i (0 .. $#xtks) {
+    # from left to right on the screen, for the overlap test
+    for my $i ($self->{_x_reversed} ? reverse(0 .. $#xtks) : 0 .. $#xtks) {
         my $v   = $xtks[$i];
         my $eps = ($self->xmax - $self->xmin) * 0.001 + 0.001;
         next if $v < $self->xmin - $eps || $v > $self->xmax + $eps;
@@ -282,7 +283,8 @@ sub _draw_frame {
     my $prev_xp_right = -9999;  # 直前に描いたラベルの右端(px)。固定24px間隔ではなく
                                  # 実測文字幅に基づく重なり判定に使う（下記参照）。
 
-    for my $i (0 .. $#xtks) {
+    # from left to right on the screen, for the overlap test
+    for my $i ($self->{_x_reversed} ? reverse(0 .. $#xtks) : 0 .. $#xtks) {
         my $v    = $xtks[$i];
         my $xeps = ($self->xmax - $self->xmin) * 0.001 + 0.001;
         next if $v < $self->xmin - $xeps || $v > $self->xmax + $xeps;

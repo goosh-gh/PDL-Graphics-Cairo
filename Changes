@@ -133,6 +133,23 @@ Revision history for PDL-Graphics-Cairo
     on every run. PDL's grandom and random are seeded with srandom, or with
     srand before PDL 2.090; six examples called a plain srand, which has not
     seeded them since, and the others had no seed. (t/79)
+  - quiver and eventplot draw: they had queued their data, but there was no
+    code to draw it.
+  - Options and methods that had no effect work: the levels of contourf (bands
+    with smooth edges), the limits of hlines and vlines, where => 'pre' and
+    'mid' of step ('pre', the default, was drawn as 'post'), invert_xaxis,
+    margins, set_facecolor of the figure, the shadow of pie, and the label of
+    barh and hexbin in the legend.
+  - xlim with the larger value first reverses the axis with its ticks, and
+    get_xlim then returns the smaller value first, as get_ylim does.
+  - Polar panels: the bars of bar were drawn as almost full circles; color
+    names were drawn black; set_facecolor takes a name or '#rrggbb'; legend
+    follows loc and shows fill; the title no longer covers the top angle.
+    With more than one polar panel no stray lines run between them.
+  - All plot methods take array refs where they take ndarrays; edgecolor of
+    bar and barh takes a color name.
+  - image_frac_to_data and data_to_image_frac are right on logarithmic axes.
+    (t/80)
 
 0.43  2026-10-19
   - twinx: the right label (set_right_ylabel, or the twin's ylabel) is

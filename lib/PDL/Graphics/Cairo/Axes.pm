@@ -408,6 +408,21 @@ sub _expand_range {
         ? PDL::Graphics::Cairo::Axes::_max($self->_ymax_auto, $hy) : $hy);
 }
 
+# _widen_range($lo, $hi, $fraction, $scale) — on a log axis in units of its logarithm
+sub _widen_range {
+    my ($lo, $hi, $m, $scale) = @_;
+    if (($scale // '') eq 'log' && $lo > 0 && $hi > 0) {
+        my $f = ($hi / $lo) ** $m;
+        return ($lo / $f, $hi * $f);
+    }
+    my $d = ($hi - $lo) * $m;
+    return ($lo - $d, $hi + $d);
+}
+
+# set while a Figure with set_facecolor draws its panels: a panel without a colour of its
+# own is then painted white, since the figure below it is not
+our $FIGURE_HAS_COLOR = 0;
+
 sub _finalize_range {
     my ($self) = @_;
 
@@ -424,15 +439,23 @@ sub _finalize_range {
     # xmn が負になり、Scale::Log::nice_ticks が異常な桁範囲
     # （例: 10^-10 〜 10^6）を生成してしまうため。
     # log軸では桁（decade）単位で軽くパディングする。
+    # margins(): the data range widened by a fraction of itself, not rounded
+    my ($mx, $my) = @{ $self->{_margins} || [] };
     unless (defined $self->xmin && defined $self->xmax) {
-        if ($self->xscale eq 'log') {
+        if (defined $mx) {
+            my @r = _widen_range($xmn, $xmx, $mx, $self->xscale);
+            ($xmn, $xmx) = ($self->xmin // $r[0], $self->xmax // $r[1]);
+        } elsif ($self->xscale eq 'log') {
             ($xmn, $xmx) = _nice_log_range($xmn, $xmx);
         } else {
             ($xmn, $xmx) = nice_range($xmn, $xmx, 0.03);
         }
     }
     unless (defined $self->ymin && defined $self->ymax) {
-        if ($self->yscale eq 'log') {
+        if (defined $my) {
+            my @r = _widen_range($ymn, $ymx, $my, $self->yscale);
+            ($ymn, $ymx) = ($self->ymin // $r[0], $self->ymax // $r[1]);
+        } elsif ($self->yscale eq 'log') {
             ($ymn, $ymx) = _nice_log_range($ymn, $ymx);
         } else {
             ($ymn, $ymx) = nice_range($ymn, $ymx, 0.05);
@@ -548,8 +571,8 @@ sub plot_date {
 #          vmin, vmax, alpha, reduce_C_function (ignored, count only)
 sub hexbin {
     my ($self, $x, $y, %opt) = @_;
-    $x = pdl($x) unless ref($x) && $x->isa('PDL');
-    $y = pdl($y) unless ref($y) && $y->isa('PDL');
+    $x = pdl($x) unless UNIVERSAL::isa($x, 'PDL');
+    $y = pdl($y) unless UNIVERSAL::isa($y, 'PDL');
 
     push @{ $self->_queue }, {
         type     => 'hexbin',
@@ -570,6 +593,9 @@ sub hexbin {
     $self->_colorbar({ cmap => $cmap_obj,
                        vmin => $opt{vmin} // 0,
                        vmax => $opt{vmax} // 1 });
+    # one colour stands for the plot in the legend: the middle of the colormap
+    push @{ $self->_legends }, { type => 'rect', color => [ $cmap_obj->rgb_at(0.5) ],
+        label => $opt{label} } if defined $opt{label};
     return $self;
 }
 
@@ -587,7 +613,7 @@ sub hexbin {
 #   detrend  => 'none' | 'mean' (default 'none')
 sub specgram {
     my ($self, $x, %opt) = @_;
-    $x = pdl($x) unless ref($x) && $x->isa('PDL');
+    $x = pdl($x) unless UNIVERSAL::isa($x, 'PDL');
     $x = $x->flat;
 
     my $Fs       = $opt{Fs}       // 1;
@@ -700,8 +726,8 @@ sub _scatter_radius { my ($s) = @_; return sqrt($s / 3.14159265) || 1 }
 
 sub scatter {
     my ($self, $x, $y, %opt) = @_;
-    $x = pdl($x) unless ref($x) && $x->isa('PDL');
-    $y = pdl($y) unless ref($y) && $y->isa('PDL');
+    $x = pdl($x) unless UNIVERSAL::isa($x, 'PDL');
+    $y = pdl($y) unless UNIVERSAL::isa($y, 'PDL');
 
     my $color = defined $opt{color} || defined $opt{c}
         ? $self->_parse_color($opt{color} // $opt{c})
@@ -719,12 +745,12 @@ sub scatter {
         label  => $opt{label}  // undef,
         fill   => (($opt{fillstyle}//'full') eq 'none') ? 0 : 1,
         # c  PDL
-        cdata  => (ref($opt{c}) && $opt{c}->isa('PDL')) ? $opt{c} : undef,
+        cdata  => (UNIVERSAL::isa($opt{c}, 'PDL')) ? $opt{c} : undef,
         cmap   => $opt{cmap}   // 'viridis',
     };
     $self->_expand_range($x, $y);
     # cdata
-    if (ref($opt{c}) && $opt{c}->isa('PDL')) {
+    if (UNIVERSAL::isa($opt{c}, 'PDL')) {
         my ($cdmin, $cdmax) = $opt{c}->minmax;
         my $cmap_obj = $self->_resolve_cmap($opt{cmap});
         $self->_colorbar({ cmap => $cmap_obj, vmin => $cdmin, vmax => $cdmax });
@@ -740,8 +766,8 @@ sub scatter {
 # ---- bar ---------------------------------------------------------
 sub bar {
     my ($self, $x, $height, %opt) = @_;
-    $x      = pdl($x)      unless ref($x)      && $x->isa('PDL');
-    $height = pdl($height)  unless ref($height) && $height->isa('PDL');
+    $x      = pdl($x)      unless UNIVERSAL::isa($x, 'PDL');
+    $height = pdl($height)  unless UNIVERSAL::isa($height, 'PDL');
 
     my $width  = $opt{width}  // 0.8;
     my $bottom = $opt{bottom} // 0;
@@ -758,7 +784,7 @@ sub bar {
     }
     elsif (exists $opt{yerr}) {
         my $ye = $opt{yerr};
-        if (ref($ye) eq 'ARRAY' && @$ye == 2 && (ref($ye->[0]) eq 'ARRAY' || (ref($ye->[0]) && $ye->[0]->isa('PDL')))) {
+        if (ref($ye) eq 'ARRAY' && @$ye == 2 && (ref($ye->[0]) eq 'ARRAY' || (UNIVERSAL::isa($ye->[0], 'PDL')))) {
             # yerr=>[\@lo, \@hi] 形式（非対称）
             $yerr_lo = pdl($ye->[0]);
             $yerr_hi = pdl($ye->[1]);
@@ -775,7 +801,7 @@ sub bar {
         width  => $width,
         bottom => $bottom,
         color  => $color,
-        edge   => $opt{edgecolor} // [0,0,0],
+        edge   => $self->_parse_color($opt{edgecolor} // [0,0,0]),
         alpha  => $opt{alpha}     // 1.0,
         label  => $opt{label}     // undef,
         yerr_lo => $yerr_lo,
@@ -801,8 +827,8 @@ sub bar {
 # ---- barh --------------------------------------------------------
 sub barh {
     my ($self, $y, $width, %opt) = @_;
-    $y     = pdl($y)     unless ref($y)     && $y->isa('PDL');
-    $width = pdl($width) unless ref($width) && $width->isa('PDL');
+    $y     = pdl($y)     unless UNIVERSAL::isa($y, 'PDL');
+    $width = pdl($width) unless UNIVERSAL::isa($width, 'PDL');
 
     my $height = $opt{height} // 0.8;
     my $left   = $opt{left}   // 0;
@@ -816,7 +842,7 @@ sub barh {
         height => $height,
         left   => $left,
         color  => $color,
-        edge   => $opt{edgecolor} // [0,0,0],
+        edge   => $self->_parse_color($opt{edgecolor} // [0,0,0]),
         alpha  => $opt{alpha}     // 1.0,
         label  => $opt{label}     // undef,
     };
@@ -824,13 +850,15 @@ sub barh {
     my $ymax = ($y + $height/2)->max;
     my $xmax = ($width + $left)->max;
     $self->_expand_range(pdl($left, $xmax), pdl($ymin,$ymax));
+    push @{ $self->_legends }, { type => 'rect', color => $color, label => $opt{label} }
+        if defined $opt{label};
     return $self;
 }
 
 # ---- hist --------------------------------------------------------
 sub histogram {
     my ($self, $data, %opt) = @_;
-    $data = pdl($data) unless ref($data) && $data->isa('PDL');
+    $data = pdl($data) unless UNIVERSAL::isa($data, 'PDL');
 
     # Range and bin width as Perl numbers: with an integer ndarray, ->min and
     # ->max are integers and the division would truncate the bin width.
@@ -877,8 +905,8 @@ sub _opt_lw {
 # ---- errorbar ----------------------------------------------------
 sub errorbar {
     my ($self, $x, $y, %opt) = @_;
-    $x = pdl($x) unless ref($x) && $x->isa('PDL');
-    $y = pdl($y) unless ref($y) && $y->isa('PDL');
+    $x = pdl($x) unless UNIVERSAL::isa($x, 'PDL');
+    $y = pdl($y) unless UNIVERSAL::isa($y, 'PDL');
 
     my $yerr = exists $opt{yerr} ? pdl($opt{yerr}) : undef;
     my $xerr = exists $opt{xerr} ? pdl($opt{xerr}) : undef;
@@ -914,9 +942,9 @@ sub errorbar {
 # ---- fill_between ------------------------------------------------
 sub fill_between {
     my ($self, $x, $y1, $y2, %opt) = @_;
-    $x  = pdl($x)  unless ref($x)  && $x->isa('PDL');
-    $y1 = pdl($y1) unless ref($y1) && $y1->isa('PDL');
-    $y2 = pdl($y2) unless ref($y2) && $y2->isa('PDL');
+    $x  = pdl($x)  unless UNIVERSAL::isa($x, 'PDL');
+    $y1 = pdl($y1) unless UNIVERSAL::isa($y1, 'PDL');
+    $y2 = pdl($y2) unless UNIVERSAL::isa($y2, 'PDL');
 
     my $color = defined $opt{color}
         ? $self->_parse_color($opt{color}) : $self->_next_color();
@@ -936,7 +964,7 @@ sub fill_between {
     };
     if (defined $mask) {
         # マスクが True の点の y1/y2 範囲だけを expand_range に含める
-        my $m = $mask->isa('PDL') ? $mask : pdl($mask);
+        my $m = UNIVERSAL::isa($mask, 'PDL') ? $mask : pdl($mask);
         my $xi  = $x->where($m);
         my $y1i = $y1->where($m);
         my $y2i = $y2->where($m);
@@ -959,7 +987,7 @@ sub fill_between {
 sub imshow {
     my ($self, $data, %opt) = @_;
     # $data  2D PDL (rows x cols)  3D (rows x cols x 3) RGB
-    $data = pdl($data) unless ref($data) && $data->isa('PDL');
+    $data = pdl($data) unless UNIVERSAL::isa($data, 'PDL');
 
     my $cmap  = $self->_resolve_cmap($opt{cmap});
     my $vmin  = $opt{vmin} // $data->min;
@@ -992,8 +1020,12 @@ sub imshow {
 # ---- step --------------------------------------------------------
 sub step {
     my ($self, $x, $y, %opt) = @_;
-    $x = pdl($x) unless ref($x) && $x->isa('PDL');
-    $y = pdl($y) unless ref($y) && $y->isa('PDL');
+    $x = pdl($x) unless UNIVERSAL::isa($x, 'PDL');
+    $y = pdl($y) unless UNIVERSAL::isa($y, 'PDL');
+
+    my $where = $opt{where} // 'pre';
+    die "step: where must be 'pre', 'post' or 'mid' (got '$where')\n"
+        unless $where =~ /^(?:pre|post|mid)$/;
 
     my $color = defined $opt{color}
         ? $self->_parse_color($opt{color}) : $self->_next_color();
@@ -1002,8 +1034,8 @@ sub step {
         x         => $x, y => $y,
         color     => $color,
         lw        => _opt_lw(\%opt, 1.5),
-        linestyle => $opt{linestyle} // 'solid',
-        where     => $opt{where}     // 'pre',
+        linestyle => $opt{linestyle} // $opt{ls} // 'solid',
+        where     => $where,
         label     => $opt{label}     // undef,
     };
     $self->_expand_range($x, $y);
@@ -1016,8 +1048,8 @@ sub step {
 # ---- stem --------------------------------------------------------
 sub stem {
     my ($self, $x, $y, %opt) = @_;
-    $x = pdl($x) unless ref($x) && $x->isa('PDL');
-    $y = pdl($y) unless ref($y) && $y->isa('PDL');
+    $x = pdl($x) unless UNIVERSAL::isa($x, 'PDL');
+    $y = pdl($y) unless UNIVERSAL::isa($y, 'PDL');
 
     my $color = defined $opt{color}
         ? $self->_parse_color($opt{color}) : $self->_next_color();
@@ -1240,7 +1272,7 @@ sub violinplot {
 # dist: 'normal'
 sub qqplot {
     my ($self, $data, %opt) = @_;
-    $data = pdl($data) unless ref($data) && $data->isa('PDL');
+    $data = pdl($data) unless UNIVERSAL::isa($data, 'PDL');
 
     my $n      = $data->nelem;
     my $sorted = $data->qsort;
@@ -1299,7 +1331,7 @@ sub qqplot {
 # Beasley-Springer-Moro — PDL piddle
 sub _qnorm_pdl {
     my ($p) = @_;
-    $p = pdl($p) unless ref($p) && $p->isa('PDL');
+    $p = pdl($p) unless UNIVERSAL::isa($p, 'PDL');
     my $p2   = $p->copy;
     my $flip = ($p > 0.5)->double;
     $p2      = $flip * (1 - $p2) + (1 - $flip) * $p2;
@@ -1320,7 +1352,7 @@ sub _qnorm_pdl {
 # $data: 1D PDL
 sub hist_kde {
     my ($self, $data, %opt) = @_;
-    $data = pdl($data) unless ref($data) && $data->isa('PDL');
+    $data = pdl($data) unless UNIVERSAL::isa($data, 'PDL');
 
     my $bins    = $opt{bins}    // 25;
     my $density = $opt{density} // 1;
@@ -1365,12 +1397,12 @@ sub hist_kde {
 sub _normalize_groups {
     my ($data) = @_;
     if (ref($data) eq 'ARRAY') {
-        return map { ref($_) && $_->isa('PDL') ? $_ : pdl($_) } @$data;
+        return map { UNIVERSAL::isa($_, 'PDL') ? $_ : pdl($_) } @$data;
     }
-    elsif (ref($data) && $data->isa('PDL') && $data->ndims == 2) {
+    elsif (UNIVERSAL::isa($data, 'PDL') && $data->ndims == 2) {
         return map { $data->slice(":,$_") } 0..$data->dim(1)-1;
     }
-    elsif (ref($data) && $data->isa('PDL') && $data->ndims <= 1) {
+    elsif (UNIVERSAL::isa($data, 'PDL') && $data->ndims <= 1) {
         return ($data);                    # one group
     }
     die "data must be arrayref of PDL, 1D PDL (one group) or 2D PDL (obs x groups)\n";
@@ -1480,6 +1512,10 @@ sub xlim {
         $self->_twin_of->xlim($lo, $hi);
         return $self;
     }
+    # as ylim: xmin < xmax always, the direction is in _x_reversed
+    my $rev = defined $lo && defined $hi && $lo > $hi;
+    $self->{_x_reversed} = $rev ? 1 : 0;
+    ($lo, $hi) = ($hi, $lo) if $rev;
     $self->xmin($lo); $self->xmax($hi);
     return $self;
 }
@@ -1733,10 +1769,12 @@ sub draw {
             # twiny: Y 軸を共有、X 軸は独立（上端に第2目盛り）
             $self->ymin($pymin);
             $self->ymax($pymax);
+            $self->{_y_reversed} = $parent->{_y_reversed};
         } else {
             # twinx (デフォルト): X 軸を共有、Y 軸は独立（右端に第2目盛り）
             $self->xmin($pxmin);
             $self->xmax($pxmax);
+            $self->{_x_reversed} = $parent->{_x_reversed};
         }
         # マージンは常に parent と揃える
         $self->margin_left(  $parent->margin_left);
@@ -1795,10 +1833,12 @@ sub draw {
         # y : bottom=ymin_tr, top=ymax_tr  swap
         ($ymin_tr, $ymax_tr) = ($ymax_tr, $ymin_tr);
     }
+    my ($xmin_tr, $xmax_tr) = ($self->xmin, $self->xmax);
+    ($xmin_tr, $xmax_tr) = ($xmax_tr, $xmin_tr) if $self->{_x_reversed};
     my $tr;
     if ($self->xscale eq 'log' || $self->yscale eq 'log') {
         $tr = PDL::Graphics::Cairo::Transform::Log->new(
-            xmin => $self->xmin, xmax => $self->xmax,
+            xmin => $xmin_tr,    xmax => $xmax_tr,
             ymin => $ymin_tr,    ymax => $ymax_tr,
             left => $ml, right => $mr, top => $mt, bottom => $mb,
             xscale => $self->xscale,
@@ -1806,7 +1846,7 @@ sub draw {
         );
     } else {
         $tr = PDL::Graphics::Cairo::Transform::Linear->new(
-            xmin => $self->xmin, xmax => $self->xmax,
+            xmin => $xmin_tr,    xmax => $xmax_tr,
             ymin => $ymin_tr,    ymax => $ymax_tr,
             left => $ml, right => $mr, top => $mt, bottom => $mb,
         );
@@ -1833,7 +1873,7 @@ sub draw {
         my $fc = $self->_facecolor;
         unless (defined $fc) {
             my $rcp_fc = $PDL::Graphics::Cairo::_RCPARAMS{'axes.facecolor'} // 'white';
-            $fc = $self->_parse_color($rcp_fc) unless $rcp_fc eq 'white';
+            $fc = $self->_parse_color($rcp_fc) if $rcp_fc ne 'white' || $FIGURE_HAS_COLOR;
         }
         if (defined $fc) {
             $backend->set_color(@$fc, 1.0);
@@ -1935,6 +1975,9 @@ sub draw {
 # (same package; loaded at the end of this file). A type added to the
 # queue needs an entry here; a type not listed is not drawn.
 our %RENDER = (
+    # Axes/Render/Field.pm
+    quiver        => \&_render_quiver,
+    eventplot     => \&_render_eventplot,
     # Axes/Render/Basic.pm
     line          => \&_render_line,
     scatter       => \&_render_scatter,
@@ -1986,7 +2029,7 @@ sub _render_cmd {
 # ==================================================================
 sub pie {
     my ($self, $sizes, %opt) = @_;
-    $sizes = pdl($sizes) unless ref($sizes) && $sizes->isa('PDL');
+    $sizes = pdl($sizes) unless UNIVERSAL::isa($sizes, 'PDL');
 
     my @s     = list($sizes);
     my $total = 0; $total += $_ for @s;
@@ -2067,19 +2110,38 @@ sub annotate {
 # ==================================================================
 sub contourf {
     my ($self, $x, $y, $z, %opt) = @_;
-    $x = pdl($x) unless ref($x) && $x->isa('PDL');
-    $y = pdl($y) unless ref($y) && $y->isa('PDL');
-    $z = pdl($z) unless ref($z) && $z->isa('PDL');
+    $x = pdl($x) unless UNIVERSAL::isa($x, 'PDL');
+    $y = pdl($y) unless UNIVERSAL::isa($y, 'PDL');
+    $z = pdl($z) unless UNIVERSAL::isa($z, 'PDL');
 
-    my $levels = $opt{levels} // 10;
     my $cmap   = $self->_resolve_cmap($opt{cmap});
     my $vmin   = $opt{vmin} // $z->min;
     my $vmax   = $opt{vmax} // $z->max;
 
+    # levels: the edges of the bands (array ref or ndarray), or the number of equal bands
+    # between vmin and vmax. Without levels the colours are continuous.
+    my ($edges, $clamp);
+    if (defined(my $lv = $opt{levels})) {
+        if (ref $lv) {
+            $edges = pdl($lv)->double->flat->qsort;
+            die "contourf: levels needs at least 2 values\n" if $edges->nelem < 2;
+            $vmin = $opt{vmin} // $edges->at(0);
+            $vmax = $opt{vmax} // $edges->at(-1);
+        } else {
+            die "contourf: levels must be 1 or more\n" if $lv < 1;
+            my ($lo, $hi) = map { ref $_ ? $_->sclr : $_ } $vmin, $vmax;
+            $edges = $lo + sequence(int($lv) + 1) * (($hi > $lo ? $hi - $lo : 1) / int($lv));
+            $clamp = 1;      # values outside vmin..vmax get the colour of the end band
+        }
+        $cmap = PDL::Graphics::Cairo::ColorMap::Banded->new(
+            cmap => $cmap, edges => $edges, vmin => $vmin, vmax => $vmax);
+    }
+
     push @{ $self->_queue }, {
         type   => 'contourf',
         x      => $x, y => $y, z => $z,
-        levels => $levels,
+        edges  => $edges,
+        clamp  => $clamp,
         cmap   => $cmap,
         vmin   => $vmin,
         vmax   => $vmax,
@@ -2110,9 +2172,9 @@ sub contourf {
 # ==================================================================
 sub pcolormesh {
     my ($self, $x, $y, $z, %opt) = @_;
-    $x = pdl($x) unless ref($x) && $x->isa('PDL');
-    $y = pdl($y) unless ref($y) && $y->isa('PDL');
-    $z = pdl($z) unless ref($z) && $z->isa('PDL');
+    $x = pdl($x) unless UNIVERSAL::isa($x, 'PDL');
+    $y = pdl($y) unless UNIVERSAL::isa($y, 'PDL');
+    $z = pdl($z) unless UNIVERSAL::isa($z, 'PDL');
 
     my $cmap = $self->_resolve_cmap($opt{cmap});
     my $vmin = $opt{vmin} // $z->min;
@@ -2206,15 +2268,18 @@ sub axis {
 }
 
 
+# On a twin the shared axis is the parent's: draw() copies its direction.
 sub invert_yaxis {
     my ($self) = @_;
+    $self->_twin_of->invert_yaxis if $self->_shares_y;
     $self->{_y_reversed} = 1;
     return $self;
 }
 
 sub invert_xaxis {
     my ($self) = @_;
-    $self->{_invert_x} = 1;
+    $self->_twin_of->invert_xaxis if $self->_shares_x;
+    $self->{_x_reversed} = 1;
     return $self;
 }
 
@@ -2358,9 +2423,9 @@ sub clear { goto &cla }
 # ==================================================================
 sub contour {
     my ($self, $x, $y, $z, %opt) = @_;
-    $x = pdl($x) unless ref($x) && $x->isa('PDL');
-    $y = pdl($y) unless ref($y) && $y->isa('PDL');
-    $z = pdl($z) unless ref($z) && $z->isa('PDL');
+    $x = pdl($x) unless UNIVERSAL::isa($x, 'PDL');
+    $y = pdl($y) unless UNIVERSAL::isa($y, 'PDL');
+    $z = pdl($z) unless UNIVERSAL::isa($z, 'PDL');
 
     my $levels   = $opt{levels}     // 8;
     my $colors   = $opt{colors}     // $opt{color} // 'black';
@@ -2397,21 +2462,24 @@ sub contour {
 # ==================================================================
 sub quiver {
     my ($self, $x, $y, $u, $v, %opt) = @_;
-    $x = pdl($x) unless ref($x) && $x->isa('PDL');
-    $y = pdl($y) unless ref($y) && $y->isa('PDL');
-    $u = pdl($u) unless ref($u) && $u->isa('PDL');
-    $v = pdl($v) unless ref($v) && $v->isa('PDL');
+    $x = pdl($x) unless UNIVERSAL::isa($x, 'PDL');
+    $y = pdl($y) unless UNIVERSAL::isa($y, 'PDL');
+    $u = pdl($u) unless UNIVERSAL::isa($u, 'PDL');
+    $v = pdl($v) unless UNIVERSAL::isa($v, 'PDL');
 
-    my $scale  = $opt{scale}  // 1.0;
+    my $pivot  = $opt{pivot} // 'tail';
+    die "quiver: pivot must be 'tail', 'mid' or 'tip' (got '$pivot')\n"
+        unless $pivot =~ /^(?:tail|mid|tip)$/;
     my $color  = $self->_parse_color($opt{color} // 'black');
-    my $width  = $opt{width}  // 1.0;
 
     push @{ $self->_queue }, {
         type  => 'quiver',
         x => $x, y => $y, u => $u, v => $v,
-        scale => $scale,
+        scale => $opt{scale},          # undef: chosen from the data when drawn
+        pivot => $pivot,
         color => $color,
-        lw    => $width,
+        alpha => $opt{alpha} // 1.0,
+        lw    => $opt{width} // _opt_lw(\%opt, 1.0),
     };
     $self->_expand_range($x, $y);
     return $self;
@@ -2424,7 +2492,7 @@ sub quiver {
 # ==================================================================
 sub heatmap {
     my ($self, $data, %opt) = @_;
-    $data = pdl($data) unless ref($data) && $data->isa('PDL');
+    $data = pdl($data) unless UNIVERSAL::isa($data, 'PDL');
 
     my @dims   = $data->dims;
     my ($rows, $cols) = @dims;
@@ -2495,7 +2563,7 @@ sub stackplot {
         }
     }
 
-    $x = pdl($x) unless ref($x) && $x->isa('PDL');
+    $x = pdl($x) unless UNIVERSAL::isa($x, 'PDL');
 
     my @ys  = map {
         if (ref($_) eq 'ARRAY') {
@@ -2503,7 +2571,7 @@ sub stackplot {
                 "  Wrong: \$ax->stackplot(\$x, [\$y1,\$y2,\$y3])\n" .
                 "  Right: \$ax->stackplot(\$x, \$y1, \$y2, \$y3)\n";
         }
-        ref($_) && $_->isa('PDL') ? $_ : pdl($_)
+        UNIVERSAL::isa($_, 'PDL') ? $_ : pdl($_)
     } @ys_and_opts;
     my $labels = $opt{labels} // [];
 
@@ -2545,22 +2613,28 @@ sub eventplot {
 
     # ArrayRef of arrays →
     my @channels;
-    if (ref($positions) eq 'ARRAY' && ref($positions->[0]) eq 'ARRAY') {
-        @channels = map { pdl($_) } @$positions;
+    if (ref($positions) eq 'ARRAY' && grep { ref } @$positions) {
+        @channels = map { UNIVERSAL::isa($_, 'PDL') ? $_->flat : pdl($_)->flat } @$positions;
     } elsif (ref($positions) eq 'ARRAY') {
         @channels = (pdl($positions));
     } else {
-        @channels = ($positions);
+        @channels = ref $positions && $positions->ndims > 1
+            ? $positions->dog : (pdl($positions)->flat);
     }
 
     my $orientation = $opt{orientation} // 'horizontal';
+    die "eventplot: orientation must be 'horizontal' or 'vertical' (got '$orientation')\n"
+        unless $orientation =~ /^(?:horizontal|vertical)$/;
     my $linelengths = $opt{linelengths} // 0.9;
-    my $linewidths  = $opt{linewidths}  // 1.0;
+    my $linewidths  = $opt{linewidths}  // _opt_lw(\%opt, 1.0);
+    my $colors      = $opt{colors} // $opt{color};
 
     for my $i (0..$#channels) {
         my $ev    = $channels[$i];
         my $ypos  = $i + 1;
-        my $color = $self->_next_color();
+        my $color = !defined $colors ? $self->_next_color()
+                  : $self->_parse_color(ref $colors eq 'ARRAY' && grep({ ref || !/^[\d.]+$/ } @$colors)
+                        ? $colors->[$i % @$colors] : $colors);
 
         push @{ $self->_queue }, {
             type        => 'eventplot',
@@ -2571,7 +2645,9 @@ sub eventplot {
             color       => $color,
             orientation => $orientation,
         };
-        $self->_expand_range($ev, pdl($ypos - 0.5, $ypos + 0.5));
+        next unless $ev->nelem;
+        my $row = pdl($ypos - 0.5, $ypos + 0.5);
+        $self->_expand_range($orientation eq 'vertical' ? ($row, $ev) : ($ev, $row));
     }
     return $self;
 }
@@ -2710,6 +2786,10 @@ sub image_frac_to_data {
     if ($px < $ml || $px > $mr || $py < $mt || $py > $mb) {
         return (undef, undef);
     }
+    # 描画済みなら、描いたときの座標変換の逆を使う(対数軸・反転も同じ式で済む)
+    if (my $tr = $self->{_last_tr}) {
+        return ($tr->inv_x($px), $tr->inv_y($py));
+    }
     # 実効レンジ: 描かれた範囲(_frac_range 参照)。draw() 完了後は xmin/xmax が
     # ユーザ指定値(=未指定なら undef)へ巻き戻されるので、それは使わない。
     my ($xmin, $xmax, $ymin, $ymax) = $self->_frac_range;
@@ -2738,6 +2818,9 @@ sub data_to_image_frac {
     unless (defined $ml) {
         die "data_to_image_frac: draw() / tight_layout() の前に呼ばれました\n";
     }
+    if (my $tr = $self->{_last_tr}) {
+        return ($tr->x($x) / $fig->width, $tr->y($y) / $fig->height);
+    }
     my ($xmin, $xmax, $ymin, $ymax) = $self->_frac_range;
     my $px = $ml + ($x - $xmin) / ($xmax - $xmin) * ($mr - $ml);
     my $py;
@@ -2750,13 +2833,28 @@ sub data_to_image_frac {
 }
 
 
+# _line_ends($lo, $hi, $i) — the two ends of line $i of hlines / vlines. Each may be one
+# number for all lines or one per line; an empty list (not given) means the whole panel.
+sub _line_ends {
+    my ($lo, $hi, $i) = @_;
+    return unless defined $lo && defined $hi;
+    return map {
+        my @v = ref($_) eq 'ARRAY' ? @$_ : ref($_) ? $_->list : ($_);
+        @v > 1 ? $v[$i] : $v[0];
+    } $lo, $hi;
+}
+
 # hlines(y, xmin, xmax, %opt)  — matplotlib ax.hlines()
 # y can be scalar or PDL/arrayref of y positions
 sub hlines {
     my ($self, $y, $xmin, $xmax, %opt) = @_;
     my @ys = ref($y) ? (ref($y) eq 'ARRAY' ? @$y : list($y)) : ($y);
+    my $i  = 0;
     for my $yv (@ys) {
-        $self->axhline($yv, xmin => $xmin, xmax => $xmax, %opt);
+        $self->axhline($yv, %opt);
+        my @r = _line_ends($xmin, $xmax, $i++) or next;
+        @{ $self->_queue->[-1] }{qw(from to)} = @r;
+        $self->_expand_range(pdl(@r), pdl($yv));
     }
     return $self;
 }
@@ -2765,8 +2863,12 @@ sub hlines {
 sub vlines {
     my ($self, $x, $ymin, $ymax, %opt) = @_;
     my @xs = ref($x) ? (ref($x) eq 'ARRAY' ? @$x : list($x)) : ($x);
+    my $i  = 0;
     for my $xv (@xs) {
-        $self->axvline($xv, ymin => $ymin, ymax => $ymax, %opt);
+        $self->axvline($xv, %opt);
+        my @r = _line_ends($ymin, $ymax, $i++) or next;
+        @{ $self->_queue->[-1] }{qw(from to)} = @r;
+        $self->_expand_range(pdl($xv), pdl(@r));
     }
     return $self;
 }
@@ -2781,6 +2883,7 @@ sub fill {
         return $self->fill_between($x, $y, $y2, @rest);
     }
         # y2=scalar PDL だと fill_between の append でサイズ不一致になるため同長ゼロに展開
+    $x = pdl($x) unless UNIVERSAL::isa($x, 'PDL');
     return $self->fill_between($x, $y, zeroes($x->nelem), @rest);
 }
 
@@ -2970,12 +3073,22 @@ sub twiny {
     return $twin;
 }
 
-# margins(%opt or scalar)  — matplotlib ax.margins()
-# Sets auto-scale margin fraction. P:G:C doesn't yet have a per-axis margin fraction,
-# so this is a documented no-op that prevents die() on ported code.
+# margins($m), margins($mx, $my) or margins(x => $mx, y => $my)  — matplotlib ax.margins()
+# The range of an axis without xlim / ylim becomes the range of the data widened by this
+# fraction on both sides (see _finalize_range).
 sub margins {
     my ($self, @args) = @_;
-    # TODO: plumb margin_fraction into nice_range calls
+    my ($x, $y) = @{ $self->{_margins} || [] };
+    if (@args == 1) {
+        $x = $y = $args[0];
+    } elsif (@args && !(@args % 2) && $args[0] =~ /^[xy]$/) {
+        my %o = @args;
+        $x = $o{x} if exists $o{x};
+        $y = $o{y} if exists $o{y};
+    } elsif (@args) {
+        ($x, $y) = @args;
+    }
+    $self->{_margins} = [$x, $y];
     return $self;
 }
 
@@ -2983,6 +3096,7 @@ sub margins {
 require PDL::Graphics::Cairo::Axes::Decor;
 require PDL::Graphics::Cairo::Axes::Render::Basic;
 require PDL::Graphics::Cairo::Axes::Render::Bar;
+require PDL::Graphics::Cairo::Axes::Render::Field;
 require PDL::Graphics::Cairo::Axes::Render::Image;
 require PDL::Graphics::Cairo::Axes::Render::Stats;
 require PDL::Graphics::Cairo::Axes::Render::Text;
@@ -3015,8 +3129,7 @@ and so on), not directly. The plot methods queue what to draw; it is drawn when 
 is saved or shown. Except where another return value is given, a method returns the Axes,
 so calls can be chained.
 
-Data are ndarrays; C<line>, C<plot_date>, C<loglog>, C<semilogx> and C<semilogy> also take array
-refs. Options common to many plot methods:
+Data are ndarrays or array refs. Options common to many plot methods:
 
   color       a name ('steelblue'), '#rrggbb' or [r, g, b] in 0..1. Default: the next
               color of the color cycle
@@ -3216,8 +3329,8 @@ Draw a step line.
 
   $ax->step($x, $y, where => 'post');
 
-With C<'pre'> (default) and C<'post'> alike the line stays at y[i] until x[i+1] and jumps
-there.
+The line is at y[i] from x[i-1] to x[i] with C<'pre'> (default), from x[i] to x[i+1] with
+C<'post'>, and changes halfway between the points with C<'mid'>.
 
 =head2 stem
 
@@ -3237,7 +3350,7 @@ Draw a pie chart.
 
 C<explode> moves slices out (fractions of the radius), C<startangle> is the angle of the first
 slice in degrees (default 90, the top), and C<autopct> is a C<sprintf> format for the
-percentages.
+percentages. C<< shadow => 1 >> draws a shadow.
 
 =head2 imshow
 
@@ -3297,6 +3410,13 @@ Draw a matrix as colors at given x and y positions.
 C<$z> has dims (rows, columns) = (nelem of C<$y>, nelem of C<$x>). Each cell between four grid
 points is filled with the color of their mean.
 
+With C<levels> the colors form bands, whose edges follow the contour lines:
+
+  $ax->contourf($x, $y, $z, levels => 12);              # 12 equal bands, vmin to vmax
+  $ax->contourf($x, $y, $z, levels => [-5, -2, 2, 5]);  # the edges of the bands
+
+With a list, values outside it are not drawn, and C<vmin> and C<vmax> default to its ends.
+
 =head2 hexbin
 
 =for ref
@@ -3330,17 +3450,30 @@ The options are:
 
 =for ref
 
-Accepts a vector field and widens the axis ranges to it, but draws no arrows.
+Draw arrows, one per point, for a field of vectors.
 
-  $ax->quiver($x, $y, $u, $v);
+  $ax->quiver($x, $y, $u, $v, color => 'navy');
+
+The arrow at C<$x>, C<$y> has the direction of C<$u> (to the right) and C<$v> (upwards) on the
+screen. The options are:
+
+  scale        length of a vector that is drawn as long as the plot is wide. Default:
+               chosen from the mean length; a larger value makes the arrows shorter
+  pivot        the part of the arrow at the point: 'tail' (default), 'mid' or 'tip'
+  width        width of the line in px (default 1)
+  color, alpha
 
 =head2 eventplot
 
 =for ref
 
-Accepts rows of event times and widens the axis ranges to them, but draws no marks.
+Draw a mark at each event, one row per series (a raster plot).
 
-  $ax->eventplot([\@row1, \@row2]);
+  $ax->eventplot([\@row1, \@row2], colors => ['red', 'blue']);
+
+The rows are at y = 1, 2, and so on, and may differ in length. Options: C<linelengths>
+(default 0.9), C<linewidths> (default 1), C<colors> (one per row, or one for all), and
+C<orientation>, C<'horizontal'> (default) or C<'vertical'> (events along y).
 
 =head2 axhline
 
@@ -3362,21 +3495,23 @@ Draw a vertical line across the panel.
 
 =for ref
 
-Draw several horizontal lines across the panel.
+Draw horizontal lines from xmin to xmax.
 
   $ax->hlines([1, 2, 3], $xmin, $xmax, color => 'gray');
 
-The lines run across the whole panel: C<$xmin> and C<$xmax> are not used.
+C<$xmin> and C<$xmax> are one number for all lines or one per line. When they are C<undef> the
+lines run across the whole panel.
 
 =head2 vlines
 
 =for ref
 
-Draw several vertical lines across the panel.
+Draw vertical lines from ymin to ymax.
 
   $ax->vlines([100, 200], $ymin, $ymax, color => 'gray');
 
-The lines run across the whole panel: C<$ymin> and C<$ymax> are not used.
+C<$ymin> and C<$ymax> are one number for all lines or one per line. When they are C<undef> the
+lines run over the whole height of the panel.
 
 =head2 axhspan
 
@@ -3479,11 +3614,11 @@ Let the y axis increase downwards.
 
 =for ref
 
-Accepted for code written for matplotlib; the x axis is not reversed.
+Let the x axis increase to the left.
 
   $ax->invert_xaxis;
 
-C<< $ax->xlim($high, $low) >> reverses it.
+C<< $ax->xlim($high, $low) >> does the same with a given range.
 
 =head2 set_xscale
 
@@ -3541,9 +3676,13 @@ The optional second argument says to which side the narrower plot area is moved:
 
 =for ref
 
-Accepted for code written for matplotlib; it does nothing.
+Set the space between the data and the frame.
 
-  $ax->margins(0.05);
+  $ax->margins(0);                    # the data touch the frame
+  $ax->margins(x => 0, y => 0.1);
+
+The numbers are fractions of the range of the data. They apply to an axis without C<xlim> or
+C<ylim>; its range is then not rounded.
 
 =head2 set_title, title
 
@@ -3846,7 +3985,7 @@ Convert fractions of the figure to data coordinates, for a mouse position.
 
 (0, 0) is the upper left corner of the figure and (1, 1) the lower right one, as giza_server
 reports the mouse. Returns (undef, undef) outside the plot area, and dies before the figure is
-drawn. The conversion is linear, also for logarithmic axes.
+drawn.
 
 =head2 data_to_image_frac
 

@@ -118,7 +118,6 @@ sub _render_pie {
         my $ecy   = $cy - $exp * $r * sin($mid);
 
         my @c = @{ $colors[$i % scalar @colors] };
-        $b->set_color(@c, 0.85);
 
         #
 
@@ -132,6 +131,12 @@ sub _render_pie {
             push @py, $ecy - $r * sin($a);
         }
         push @px, $ecx; push @py, $ecy;
+        if ($cmd->{shadow}) {      # the slice again, darker, a little to the lower left
+            my $d = 0.03 * $r;
+            $b->set_color((map { $_ * 0.3 } @c), 0.5);
+            $b->filled_polygon(pdl(@px) - $d, pdl(@py) + $d);
+        }
+        $b->set_color(@c, $cmd->{shadow} ? 1 : 0.85);
         $b->filled_polygon(pdl(@px), pdl(@py));
 
         #

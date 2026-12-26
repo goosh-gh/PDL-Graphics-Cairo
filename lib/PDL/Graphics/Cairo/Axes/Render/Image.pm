@@ -10,6 +10,16 @@ use strict;
 use warnings;
 no warnings "redefine";
 
+# _cell_rect($x1, $y1, $x2, $y2) — (x, y, width, height) of a cell between two corners in
+# px, 0.5 px larger so that neighbours leave no seam. On a reversed axis the corners come
+# in the other order.
+sub _cell_rect {
+    my ($x1, $y1, $x2, $y2) = @_;
+    ($x1, $x2) = ($x2, $x1) if $x2 < $x1;
+    ($y1, $y2) = ($y2, $y1) if $y2 < $y1;
+    return ($x1, $y1, $x2 - $x1 + 0.5, $y2 - $y1 + 0.5);
+}
+
 sub _render_specgram {
     my ($self, $b, $tr, $cmd, $ml,$mt,$mr,$mb) = @_;
     my $spec   = $cmd->{spec};
@@ -165,6 +175,7 @@ sub _render_imshow {
             }
         }
         my @img = map { my $p = $_->xchg(0, 1);           # (cols, rows)
+                        $p = $p->slice('-1:0') if $self->{_x_reversed};
                         $upper ? $p : $p->slice(':,-1:0') } ($rr, $gg, $bb);
         $b->image_rgb($ml, $mt, $cols*$pw, $rows*$ph, @img, $cmd->{alpha});
     }
@@ -280,6 +291,7 @@ sub _render_contour {
 
 sub _render_contourf {
     my ($self, $b, $tr, $cmd, $ml,$mt,$mr,$mb) = @_;
+    return $self->_render_contourf_bands($b, $tr, $cmd, $ml,$mt,$mr,$mb) if defined $cmd->{edges};
     # bilinear
     my @xs  = list($cmd->{x});
     my @ys  = list($cmd->{y});
@@ -298,10 +310,51 @@ sub _render_contourf {
             my $x2p = $tr->x(pdl($xs[$c+1]))->at(0);
             my $y1p = $tr->y(pdl($ys[$r+1]))->at(0);
             my $y2p = $tr->y(pdl($ys[$r]))->at(0);
-            $b->colored_rect($x1p, $y1p, $x2p-$x1p+0.5, $y2p-$y1p+0.5,
+            $b->colored_rect(_cell_rect($x1p, $y1p, $x2p, $y2p),
                 $rv, $gv, $bv, $cmd->{alpha});
         }
     }
+}
+
+# contourf with levels: z is interpolated bilinearly at every half pixel of the plot area,
+# and each value gets the colour of its band, so the edges of the bands follow the contour
+# lines. All on ndarrays; one image is drawn.
+sub _render_contourf_bands {
+    my ($self, $b, $tr, $cmd, $ml,$mt,$mr,$mb) = @_;
+    my ($x, $y, $z) = map { $_->double } @$cmd{qw(x y z)};
+    ($x, $y) = ($x->flat, $y->flat);
+    my ($nr, $nc) = ($y->nelem, $x->nelem);
+    return if $nr < 2 || $nc < 2 || $mr <= $ml || $mb <= $mt;
+    if ($x->at(0) > $x->at(-1)) { $x = $x->slice('-1:0'); $z = $z->slice(':,-1:0') }
+    if ($y->at(0) > $y->at(-1)) { $y = $y->slice('-1:0'); $z = $z->slice('-1:0') }
+
+    # place of each half pixel in the grid: index of the cell and fraction within it
+    my $place = sub {
+        my ($at, $grid) = @_;
+        my ($f, $out) = $at->interpolate($grid, $grid->xvals);
+        my $i = $f->floor->clip(0, $grid->nelem - 2);
+        return ($i->long, $f - $i, !$out);
+    };
+    my $npx = POSIX::ceil(2 * ($mr - $ml));
+    my $npy = POSIX::ceil(2 * ($mb - $mt));
+    my ($c, $fc, $okc) = $place->($tr->inv_x($ml + (sequence($npx) + 0.5) * ($mr - $ml) / $npx), $x);
+    my ($r, $fr, $okr) = $place->($tr->inv_y($mt + (sequence($npy) + 0.5) * ($mb - $mt) / $npy), $y);
+    ($c, $fc, $okc) = map { $_->dummy(1, $npy) } $c, $fc, $okc;       # (px, py)
+    ($r, $fr, $okr) = map { $_->dummy(0, $npx) } $r, $fr, $okr;
+    my $v = (1 - $fr) * ((1 - $fc) * $z->index2d($r, $c)     + $fc * $z->index2d($r, $c + 1))
+          +      $fr  * ((1 - $fc) * $z->index2d($r + 1, $c) + $fc * $z->index2d($r + 1, $c + 1));
+
+    # the band of each value; outside the grid or the levels: transparent
+    my $edges = $cmd->{edges};
+    my $nb    = $edges->nelem - 1;
+    my $ok    = $okc & $okr & $v->isfinite;
+    $v = $v->clip($edges->at(0), $edges->at(-1)) if $cmd->{clamp};
+    $ok = $ok & ($v >= $edges->at(0)) & ($v <= $edges->at(-1));
+    my $band = $v->setnantobad->setbadtoval(0)->vsearch_bin_inclusive($edges)->clip(0, $nb - 1);
+    $band = $band->long;
+    $band->where(!$ok) .= $nb;                    # the entry after the last band is NaN
+    my @rgb = map { $_->append(pdl('nan')) } $cmd->{cmap}->band_colors;
+    $b->image_rgb($ml, $mt, $mr - $ml, $mb - $mt, (map { $_->index($band) } @rgb), $cmd->{alpha});
 }
 
 sub _render_pcolormesh {
@@ -340,7 +393,7 @@ sub _render_pcolormesh {
             my $x2p = $tr->x(pdl($xs[$c+1]))->at(0);
             my $y1p = $tr->y(pdl($ys[$r+1]))->at(0);
             my $y2p = $tr->y(pdl($ys[$r]))->at(0);
-            $b->colored_rect($x1p, $y1p, $x2p-$x1p+0.5, $y2p-$y1p+0.5,
+            $b->colored_rect(_cell_rect($x1p, $y1p, $x2p, $y2p),
                 $rv, $gv, $bv, $cmd->{alpha});
         }
     }
@@ -369,7 +422,7 @@ sub _render_heatmap {
             my ($rv, $gv, $bv) = $cmd->{cmap}->rgb_norm($v, $vmin, $vmax);
             my $x1p = $tr->x(pdl($c - 0.5))->at(0);
             my $x2p = $tr->x(pdl($c + 0.5))->at(0);
-            $b->colored_rect($x1p, $y1p, $x2p - $x1p + 0.5, $y2p - $y1p + 0.5,
+            $b->colored_rect(_cell_rect($x1p, $y1p, $x2p, $y2p),
                 $rv, $gv, $bv, 1.0);
             push @annot, [ ($x1p + $x2p) / 2, ($y1p + $y2p) / 2, $v,
                            0.299 * $rv + 0.587 * $gv + 0.114 * $bv ] if $cmd->{annot};

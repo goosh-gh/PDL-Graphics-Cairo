@@ -106,7 +106,7 @@ sub legend               { my ($s,%o)=@_; $s->_show_legend(1); $s->_legend_loc($
 sub set_title            { my ($s,$t,%o)=@_; $s->title($t); $s }
 sub set_xlabel           { my ($s,$t,%o)=@_; $s->xlabel($t); $s }
 sub set_ylabel           { my ($s,$t,%o)=@_; $s->ylabel($t); $s }
-sub set_facecolor        { my ($s,$c)=@_; $s->_facecolor($c); $s }
+sub set_facecolor        { my ($s,$c)=@_; $s->_facecolor(defined $c ? _parse_color_str($c) : undef); $s }
 
 # ==================================================================
 # データプロット
@@ -125,11 +125,8 @@ sub _next_color {
 
 sub _parse_color_str {
     my ($c) = @_;
-    return $c if ref($c) eq 'ARRAY';
-    if ($c =~ /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i) {
-        return [hex($1)/255, hex($2)/255, hex($3)/255];
-    }
-    return [0,0,0];
+    require PDL::Graphics::Cairo::Axes;      # the same names as in Axes
+    return PDL::Graphics::Cairo::Axes->_parse_color($c);
 }
 
 sub _parse_color {
@@ -140,8 +137,8 @@ sub _parse_color {
 # plot($theta_pdl, $r_pdl, %opt)
 sub plot {
     my ($self, $theta, $r, %opt) = @_;
-    $theta = pdl($theta) unless ref($theta) && $theta->isa('PDL');
-    $r     = pdl($r)     unless ref($r)     && $r->isa('PDL');
+    $theta = pdl($theta) unless UNIVERSAL::isa($theta, 'PDL');
+    $r     = pdl($r)     unless UNIVERSAL::isa($r, 'PDL');
     my $color = exists $opt{color}
         ? $self->_parse_color($opt{color}) : $self->_next_color();
     push @{ $self->_queue }, {
@@ -149,7 +146,7 @@ sub plot {
         theta  => $theta, r => $r,
         color  => $color,
         lw     => $opt{linewidth} // $opt{lw} // 1.5,
-        ls     => $opt{linestyle} // 'solid',
+        ls     => $opt{linestyle} // $opt{ls} // 'solid',
         alpha  => $opt{alpha} // 1.0,
         label  => $opt{label} // undef,
         marker => $opt{marker} // undef,
@@ -160,7 +157,8 @@ sub plot {
     if (defined $opt{label}) {
         push @{ $self->_legends }, {
             type => 'line', color => $color,
-            label => $opt{label}, lw => $opt{linewidth}//1.5,
+            label => $opt{label}, lw => $opt{linewidth}//$opt{lw}//1.5,
+            ls => $opt{linestyle}//$opt{ls}//'solid',
         };
     }
     return $self;
@@ -170,8 +168,8 @@ sub line { goto &plot }
 # scatter($theta_pdl, $r_pdl, %opt)
 sub scatter {
     my ($self, $theta, $r, %opt) = @_;
-    $theta = pdl($theta) unless ref($theta) && $theta->isa('PDL');
-    $r     = pdl($r)     unless ref($r)     && $r->isa('PDL');
+    $theta = pdl($theta) unless UNIVERSAL::isa($theta, 'PDL');
+    $r     = pdl($r)     unless UNIVERSAL::isa($r, 'PDL');
     my $color = exists $opt{color}
         ? $self->_parse_color($opt{color}) : $self->_next_color();
     push @{ $self->_queue }, {
@@ -199,8 +197,8 @@ sub scatter {
 # $theta: 各バーの中心角(ラジアン), $r: 各バーの高さ
 sub bar {
     my ($self, $theta, $r, %opt) = @_;
-    $theta = pdl($theta) unless ref($theta) && $theta->isa('PDL');
-    $r     = pdl($r)     unless ref($r)     && $r->isa('PDL');
+    $theta = pdl($theta) unless UNIVERSAL::isa($theta, 'PDL');
+    $r     = pdl($r)     unless UNIVERSAL::isa($r, 'PDL');
     my $color = exists $opt{color}
         ? $self->_parse_color($opt{color}) : $self->_next_color();
     my $width = $opt{width} // (2 * 3.14159265358979 / $theta->nelem);
@@ -211,7 +209,7 @@ sub bar {
     # 棒の絶対的な上端は bottom + r になる(下のbottom配列がスカラー0の
     # 場合は単純化されて r と同じになる)。
     my $bottom_raw = $opt{bottom} // 0;
-    my $bottom = (ref($bottom_raw) && $bottom_raw->isa('PDL'))
+    my $bottom = (UNIVERSAL::isa($bottom_raw, 'PDL'))
         ? $bottom_raw
         : (ones($theta->nelem) * $bottom_raw);   # スカラー → 全要素同値のPDLに展開
 
@@ -236,8 +234,8 @@ sub bar {
 # fill($theta, $r, %opt) — 閉じた塗りつぶし領域
 sub fill {
     my ($self, $theta, $r, %opt) = @_;
-    $theta = pdl($theta) unless ref($theta) && $theta->isa('PDL');
-    $r     = pdl($r)     unless ref($r)     && $r->isa('PDL');
+    $theta = pdl($theta) unless UNIVERSAL::isa($theta, 'PDL');
+    $r     = pdl($r)     unless UNIVERSAL::isa($r, 'PDL');
     my $color = exists $opt{color}
         ? $self->_parse_color($opt{color}) : $self->_next_color();
     push @{ $self->_queue }, {
@@ -248,6 +246,9 @@ sub fill {
         label => $opt{label} // undef,
     };
     $self->_update_rmax($r);
+    push @{ $self->_legends }, {
+        type => 'rect', color => $color, label => $opt{label}, alpha => $opt{alpha} // 0.3,
+    } if defined $opt{label};
     return $self;
 }
 
@@ -274,8 +275,9 @@ sub draw {
     # 円の中心とサイズを決定
     my $pad = 48;   # ラベル・目盛り用余白
     my $cx  = $fx + $fw / 2;
-    my $cy  = $fy + $fh / 2;
-    my $rad = List::Util::min($fw, $fh) / 2 - $pad;  # 円の半径 (px)
+    my $top = $self->title ne '' ? 14 : 0;    # タイトルが上端の角度の数字に重ならないように
+    my $cy  = $fy + $top + ($fh - $top) / 2;
+    my $rad = List::Util::min($fw, $fh - $top) / 2 - $pad;  # 円の半径 (px)
     return if $rad < 10;
 
     # r軸範囲
@@ -300,7 +302,8 @@ sub draw {
     my $fc = $self->_facecolor;
     unless (defined $fc) {
         my $rcp = $PDL::Graphics::Cairo::_RCPARAMS{'axes.facecolor'} // 'white';
-        $fc = _parse_color_str($rcp) unless $rcp eq 'white';
+        $fc = _parse_color_str($rcp)
+            if $rcp ne 'white' || $PDL::Graphics::Cairo::Axes::FIGURE_HAS_COLOR;
     }
     if (defined $fc) {
         $b->set_color(@$fc, 1.0);
@@ -495,8 +498,9 @@ sub _draw_polar_legend {
     my $pw  = 24;
     my $box_h = @legs * $lh + $pad;
     my $box_w = 120;
-    my $lx = $fx + $fw - $box_w - 8;
-    my $ly = $fy + 8;
+    my $loc = $self->_legend_loc // 'upper right';
+    my $lx = $loc =~ /left/  ? $fx + 8 : $fx + $fw - $box_w - 8;
+    my $ly = $loc =~ /lower/ ? $fy + $fh - $box_h - 8 : $fy + 8;
     $b->set_color(1,1,1,0.85);
     $b->rect_fill($lx, $ly, $box_w, $box_h);
     $b->set_color(0.6,0.6,0.6);
@@ -506,10 +510,12 @@ sub _draw_polar_legend {
         my $lg = $legs[$i];
         my $y0 = $ly + $pad/2 + $i*$lh + $lh/2;
         my $x0 = $lx + $pad;
-        $b->set_color(@{$lg->{color}});
+        $b->set_color(@{$lg->{color}}, $lg->{alpha} // 1);
         if ($lg->{type} eq 'line') {
             $b->set_linewidth($lg->{lw}//1.5);
+            $b->set_linestyle($lg->{ls}//'solid', $lg->{lw}//1.5);
             $b->line_seg($x0, $y0, $x0+$pw, $y0);
+            $b->set_linestyle('solid');
         } elsif ($lg->{type} eq 'marker') {
             $b->marker($x0+$pw/2, $y0, 4, $lg->{marker}//'o', 1);
         } elsif ($lg->{type} eq 'rect') {
@@ -554,6 +560,7 @@ sub _r2px {
 sub _draw_circle {
     my ($b, $cx, $cy, $r) = @_;
     my $cr = $b->{cr};
+    $cr->new_path;      # else a line from the last text to the circle
     $cr->arc($cx, $cy, $r, 0, 2*3.14159265358979);
     $cr->stroke;
 }
@@ -562,6 +569,7 @@ sub _draw_circle {
 sub _draw_filled_circle {
     my ($b, $cx, $cy, $r) = @_;
     my $cr = $b->{cr};
+    $cr->new_path;      # else a line from the last text to the circle
     $cr->arc($cx, $cy, $r, 0, 2*3.14159265358979);
     $cr->fill;
 }
@@ -574,17 +582,18 @@ sub _draw_wedge {
     # 内弧始点
     my ($x0, $y0) = ($cx + $r0 * cos($t1), $cy - $r0 * sin($t1));
     $cr->move_to($x0, $y0);
-    # 外弧（t1→t2）
+    # 外弧（t1→t2）。Cairo は y 下向きなので角度はマイナス: t2 > t1 なら -t1 → -t2 は
+    # 減る向きで、arc_negative を使う(arc だと残りの側を大回りする)
     if ($t2 > $t1) {
-        $cr->arc($cx, $cy, $r1, -$t1, -$t2);      # Cairoはy下向きなのでマイナス
-    } else {
         $cr->arc_negative($cx, $cy, $r1, -$t1, -$t2);
+    } else {
+        $cr->arc($cx, $cy, $r1, -$t1, -$t2);
     }
     # 内弧（t2→t1）逆順
     if ($t2 > $t1) {
-        $cr->arc_negative($cx, $cy, $r0, -$t2, -$t1);
-    } else {
         $cr->arc($cx, $cy, $r0, -$t2, -$t1);
+    } else {
+        $cr->arc_negative($cx, $cy, $r0, -$t2, -$t1);
     }
     $cr->close_path;
     $cr->fill_preserve;
@@ -647,8 +656,8 @@ PDL::Graphics::Cairo::PolarAxes - a panel in polar coordinates
 
 An Axes with an angle and a radius. It is made with
 C<< $fig->add_subplot(1, 1, 1, projection => 'polar') >>. Angles of the data are in radians,
-angles of the settings in degrees. Colors are '#rrggbb' or
-[r, g, b] in 0..1; a color name is drawn black.
+angles of the settings in degrees. Colors are given as
+in L<PDL::Graphics::Cairo::Axes>.
 Every method returns the Axes.
 
 =head1 METHODS
@@ -767,7 +776,9 @@ Show the legend of the plots that were given a label.
 
   $ax->legend;
 
-Its place is fixed.
+C<loc> is C<'upper right'> (default), C<'upper left'>, C<'lower right'> or C<'lower left'>.
+
+  $ax->legend(loc => 'lower left');
 
 =head2 set_title
 
@@ -797,9 +808,9 @@ Keep a label for y; a polar panel does not draw it.
 
 =for ref
 
-Set the background color of the panel, as [r, g, b] in 0..1.
+Set the background color of the panel.
 
-  $ax->set_facecolor([0.92, 0.92, 0.95]);
+  $ax->set_facecolor('#EAEAF2');
 
 =head2 draw
 

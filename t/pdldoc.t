@@ -15,7 +15,7 @@ BEGIN { eval { require PDL::Doc; 1 } or plan skip_all => 'needs PDL::Doc' }
 # Modules that are not for users: their functions need no description.
 # (PGPLOT is for users; its functions have the names and arguments of PGPLOT's.)
 my %internal = map +($_ => 1), map "PDL::Graphics::Cairo::$_", qw(
-  Artist::Line Compat::Gnuplot Driver::Cairo Driver::Gnuplot Driver::OSX
+  Artist::Line ColorMap::Banded Compat::Gnuplot Driver::Cairo Driver::Gnuplot Driver::OSX
   Figure::TextMeasure Geometry::Polyline GridSpecCell Interactive::Scrub LabelCairo
   LabelGeom Mesh3D PGPLOT Scale::Log Style TextLayout Tick Transform::Linear Transform::Log
 );
