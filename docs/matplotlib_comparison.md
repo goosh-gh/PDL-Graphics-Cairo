@@ -155,6 +155,7 @@ Key differences from original PGPLOT:
 ```
 # Required
 Cairo          (perl Cairo bindings)
+Cairo::GObject (registers the Cairo types with GLib)
 Pango          (text rendering)
 Moo            (object system)
 PDL            (array operations)
@@ -167,6 +168,6 @@ PDL::Stats     (used for the standard deviation and standard error of the
 
 Install:
 ```bash
-cpanm Cairo Pango Moo
+cpanm Cairo Cairo::GObject Pango Moo
 # gnuplot via system package manager
 ```

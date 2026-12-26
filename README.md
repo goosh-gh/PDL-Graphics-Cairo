@@ -227,7 +227,7 @@ $fig->save('custom_cmap.png');
 
 ```bash
 # Dependencies
-cpanm Moo Cairo PDL
+cpanm Moo Cairo Cairo::GObject Pango PDL    # PDL 2.106 or later
 
 # Install
 git clone https://github.com/goosh-gh/PDL-Graphics-Cairo

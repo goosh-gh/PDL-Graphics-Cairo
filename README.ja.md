@@ -150,8 +150,9 @@ macOS のネイティブウィンドウ表示には `giza_server`（別バイナ
 
 ### 必要モジュール
 
-- PDL >= 2.0
+- PDL >= 2.106
 - Cairo（Perlバインディング）
+- Cairo::GObject
 - Pango（Perlバインディング）
 - Moo
 
@@ -159,12 +160,12 @@ macOS のネイティブウィンドウ表示には `giza_server`（別バイナ
 
 **macOS（MacPorts）:**
 ```bash
-sudo port install p5-cairo p5-pango p5-moo
+sudo port install p5-cairo p5-cairo-gobject p5-pango p5-moo
 ```
 
 **Ubuntu/Debian:**
 ```bash
-sudo apt install libcairo-perl libpango-perl libmoo-perl
+sudo apt install libcairo-perl libcairo-gobject-perl libpango-perl libmoo-perl
 sudo apt install gnuplot-x11   # インタラクティブ表示用
 ```
 

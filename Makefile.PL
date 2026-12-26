@@ -15,12 +15,13 @@ WriteMakefile(
     MIN_PERL_VERSION => '5.016',
     CONFIGURE_REQUIRES => {
         'ExtUtils::MakeMaker' => '0',
-        'PDL'                 => '2.0',
+        'PDL'                 => '2.106',
     },
     PREREQ_PM => {
-        'PDL'        => '2.0',
+        'PDL'        => '2.106',
         'Moo'        => '2.0',
         'Cairo'      => '1.0',
+        'Cairo::GObject' => '0',    # Driver::Cairo loads it on every system
         'Pango'      => '1.0',
         'Encode'     => '0',
         'File::Temp' => '0',
@@ -41,14 +42,8 @@ WriteMakefile(
                 url  => 'https://github.com/goosh-gh/PDL-Graphics-Cairo.git',
                 web  => 'https://github.com/goosh-gh/PDL-Graphics-Cairo',
             },
-        },
-        prereqs => {
-            runtime => {
-                recommends => {
-                    'Cairo::GObject' => '0',  # required on macOS
-                    # PDL::IO::PNG (optional, faster PNG I/O) is not on CPAN,
-                    # so it is not listed here; see the note printed below.
-                },
+            bugtracker => {
+                web => 'https://github.com/goosh-gh/PDL-Graphics-Cairo/issues',
             },
         },
     },
@@ -86,12 +81,12 @@ PNGNOTE
 # ビューアをビルドしない。src/osx/pdlcairo_viewer.m は可逆性のため残置。
 # 復活させたい場合は下のヒアドキュメント本体も返せばよい。
 # 返しているのは、関数を PDL シェルの help と apropos に登録する行
-# (pdldoc_add。PDL 2.105 から。古い PDL では登録しないだけ)。
+# (pdldoc_add。PDL 2.105 から)。
 # ------------------------------------------------------------------
 {
     package MY;
     sub postamble {
-    return PDL::Core::Dev->can('pdldoc_add') ? PDL::Core::Dev::pdldoc_add() : '';
+    return PDL::Core::Dev::pdldoc_add();
 
     # --- 旧ビルドフラグメント（復活用に保存） ---------------------------
     # return '' unless $is_mac;

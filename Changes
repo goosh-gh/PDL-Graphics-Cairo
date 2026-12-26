@@ -1,5 +1,11 @@
 Revision history for PDL-Graphics-Cairo
 
+0.45  2026-12-26
+  - Makefile.PL: Cairo::GObject is required (it was only recommended, but
+    the module does not load without it), PDL 2.106 is the lowest version
+    (it was 2.0), and META has the address of the issue tracker. The
+    README files list the same modules.
+
 0.44  2026-12-26
   - line(..., decimate => 'm4') draws, for each pixel column of the plot
     area, the first, minimum, maximum and last point (M4). The columns come
