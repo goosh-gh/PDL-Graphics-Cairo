@@ -8,8 +8,6 @@ package PDL::Graphics::Cairo::ColorMap;
 use strict;
 use warnings;
 use List::Util qw(min max);
-use Exporter 'import';
-our @EXPORT_OK = qw(colormap);
 
 # ---- ----
 my %MAPS = (
@@ -174,3 +172,73 @@ sub lut {
 }
 
 1;
+
+__END__
+
+=head1 NAME
+
+PDL::Graphics::Cairo::ColorMap - the named colormaps
+
+=head1 SYNOPSIS
+
+  use PDL::Graphics::Cairo::ColorMap;
+
+  print join(' ', PDL::Graphics::Cairo::ColorMap->list), "\n";
+  my $cmap = PDL::Graphics::Cairo::ColorMap->new('viridis');
+  my ($r, $g, $b) = $cmap->rgb_at(0.5);
+
+=head1 METHODS
+
+=head2 new
+
+=for ref
+
+Make a colormap object from its name.
+
+  my $cmap = PDL::Graphics::Cairo::ColorMap->new('plasma');
+
+The default is C<'viridis'>. An unknown name dies.
+
+=head2 list
+
+=for ref
+
+Return the names of the colormaps.
+
+  my @names = PDL::Graphics::Cairo::ColorMap->list;
+
+=head2 rgb_at
+
+=for ref
+
+Return the color at a position of the colormap, 0..1.
+
+  my ($r, $g, $b) = $cmap->rgb_at(0.5);
+
+=head2 rgb_norm
+
+=for ref
+
+Return the color of a value between two limits.
+
+  my ($r, $g, $b) = $cmap->rgb_norm($value, $vmin, $vmax);
+
+=head2 rgb_norm_pdl
+
+=for ref
+
+Return the colors of a whole ndarray of values.
+
+  my ($r, $g, $b) = $cmap->rgb_norm_pdl($data, $vmin, $vmax);
+
+Three ndarrays with the dims of the data, NaN where a value is not finite.
+
+=head2 lut
+
+=for ref
+
+Return the colormap as a table of n colors (default 256).
+
+  my $table = $cmap->lut(16);      # [[r, g, b], ...]
+
+=cut

@@ -241,3 +241,116 @@ sub vmax    { $_[0]->{vmax} }
 sub vcenter { $_[0]->{vcenter} }
 
 1;
+
+__END__
+
+=head1 NAME
+
+PDL::Graphics::Cairo::ListedColormap - a colormap made of a list of colors, and normalizers
+
+=head1 SYNOPSIS
+
+  use PDL::Graphics::Cairo qw(ListedColormap TwoSlopeNorm);
+
+  my $cmap = ListedColormap(['red', '#00ff00', [0, 0, 1]]);
+  $ax->imshow($classes, cmap => $cmap, vmin => 0, vmax => 3);
+
+  my $norm = TwoSlopeNorm(vmin => -15, vcenter => 0, vmax => 15);
+  my $t    = $norm->call(3);      # 0.6
+
+=head1 DESCRIPTION
+
+Colormaps are passed to the plot methods as C<cmap>. The normalizers (C<Normalize>,
+C<LogNorm>, C<BoundaryNorm>, C<TwoSlopeNorm>) map one value to 0..1; the plot methods have no
+option for them, so call them yourself and pass the result as the data. All of them are made
+with the functions of the same names in L<PDL::Graphics::Cairo>.
+
+=head1 METHODS
+
+=head2 new
+
+=for ref
+
+Make a colormap from an array ref of colors.
+
+  my $cmap = ListedColormap(\@colors, name => 'mine');
+
+The function C<ListedColormap> of L<PDL::Graphics::Cairo> calls this. The class name on its own
+is taken for that function where it is loaded; write
+C<< PDL::Graphics::Cairo::ListedColormap::->new(...) >> to call the method directly.
+
+=head2 rgb_at
+
+=for ref
+
+Return the color at a position of the colormap, 0..1.
+
+  my ($r, $g, $b) = $cmap->rgb_at(0.5);
+
+=head2 rgb_norm
+
+=for ref
+
+Return the color of a value between two limits.
+
+  my ($r, $g, $b) = $cmap->rgb_norm($value, $vmin, $vmax);
+
+=head2 rgb_norm_pdl
+
+=for ref
+
+Return the colors of a whole ndarray of values.
+
+  my ($r, $g, $b) = $cmap->rgb_norm_pdl($data, $vmin, $vmax);
+
+Three ndarrays with the dims of the data, NaN where a value is not finite.
+
+=head2 lut
+
+=for ref
+
+Return the colormap as a table of n colors (default 256).
+
+  my $table = $cmap->lut(16);      # [[r, g, b], ...]
+
+=head2 name
+
+=for ref
+
+Return the name of the colormap.
+
+  print $cmap->name;
+
+=head2 call
+
+=for ref
+
+Map a value to 0..1 with a normalizer.
+
+  my $t = $norm->call($value);
+
+=head2 vmin
+
+=for ref
+
+Return the lower limit of a normalizer.
+
+  my $lo = $norm->vmin;
+
+=head2 vmax
+
+=for ref
+
+Return the upper limit of a normalizer.
+
+  my $hi = $norm->vmax;
+
+=head2 vcenter
+
+=for ref
+
+Return the center value of a TwoSlopeNorm.
+
+  my $mid = $norm->vcenter;
+
+=cut

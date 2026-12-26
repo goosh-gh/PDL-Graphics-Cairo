@@ -1441,3 +1441,304 @@ sub _reactive_ok {
 }
 
 1;
+
+__END__
+
+=head1 NAME
+
+PDL::Graphics::Cairo::Figure - a figure: its panels, layout, saving and display
+
+=head1 SYNOPSIS
+
+  use PDL;
+  use PDL::Graphics::Cairo qw(figure);
+
+  my $fig = figure(width => 900, height => 600);
+  my ($left, $right) = $fig->subplots(1, 2);
+  $left->line(sequence(10), sequence(10) ** 2);
+  $right->hist(sequence(100) % 7);
+  $fig->suptitle('Two panels');
+  $fig->save('two.png');
+
+=head1 DESCRIPTION
+
+A Figure is made with C<figure> or C<subplots> of L<PDL::Graphics::Cairo>. Its size is in
+pixels. The panels are L<PDL::Graphics::Cairo::Axes> or L<PDL::Graphics::Cairo::PolarAxes>
+objects.
+
+=head1 METHODS
+
+=head2 axes
+
+=for ref
+
+Add one panel that fills the figure, and return it.
+
+  my $ax = $fig->axes;
+
+=head2 subplots
+
+=for ref
+
+Add a grid of panels and return them.
+
+  my $ax   = $fig->subplots(1, 1);      # one Axes
+  my @ax   = $fig->subplots(1, 3);      # one row or one column: a list of Axes
+  my @rows = $fig->subplots(2, 3);      # more: array refs, $rows[$r][$c]
+
+=head2 subplot
+
+=for ref
+
+Add one panel of a regular grid and return it.
+
+  my $ax = $fig->subplot(2, 2, 1);
+
+The arguments are the rows, the columns and the number of the panel, counted from 1 along the
+rows.
+
+=head2 add_subplot
+
+=for ref
+
+Add one panel of a regular grid or of a GridSpec and return it.
+
+  my $ax = $fig->add_subplot(2, 1, 2);
+  my $ax = $fig->add_subplot(1, 1, 1, projection => 'polar');
+  my $ax = $fig->add_subplot($gs->at(0, ':'));
+
+Grids of different shapes can be mixed in one figure. C<< projection => 'polar' >> makes a
+L<PDL::Graphics::Cairo::PolarAxes>; with a GridSpec cell it goes after two C<undef>s
+(C<< add_subplot($cell, undef, undef, projection => 'polar') >>).
+
+=head2 add_gridspec
+
+=for ref
+
+Make a GridSpec, a grid whose cells can be joined and differ in size.
+
+  my $gs = $fig->add_gridspec(2, 2, height_ratios => [2, 1], hspace => 0.4);
+  my $ax = $fig->add_subplot($gs->at(0, ':'));
+
+The options are described in L<PDL::Graphics::Cairo::GridSpec>.
+
+=head2 subplot_mosaic
+
+=for ref
+
+Add panels laid out as letters in a string.
+
+  my ($fig, %ax) = $fig->subplot_mosaic("AB\nCC");
+  $ax{C}->line($x, $y);
+
+Returns the figure and the panels by letter. The layout may also be an array ref of rows, with
+names of any length. Options: C<left>, C<right>, C<top>, C<bottom>, C<hspace>, C<wspace>, as in
+L<PDL::Graphics::Cairo::GridSpec>.
+
+=head2 add_axes
+
+=for ref
+
+Add an existing Axes object to the figure.
+
+  $fig->add_axes($ax);
+
+Twins and insets are added by the methods that make them; adding a panel twice has no effect.
+
+=head2 ax
+
+=for ref
+
+Return a panel of the figure by its number or by row and column, counted from 0.
+
+  my $ax = $fig->ax(3);
+  my $ax = $fig->ax(1, 0);
+
+=head2 suptitle, set_suptitle
+
+=for ref
+
+Set the title of the whole figure.
+
+  $fig->suptitle('Experiment 1', fontsize => 16);
+
+C<y> is the height of the title as a fraction of the figure, from the top. Without a title
+C<suptitle> returns the present one.
+
+=head2 tight_layout
+
+=for ref
+
+Fit the panels and their margins to the tick numbers, labels and titles.
+
+  $fig->tight_layout;
+  $fig->tight_layout(w_pad => 30, h_pad => 30);
+
+C<save> and C<show> call it when it has not been called. Call it yourself after the last label,
+twin and colorbar, not before. C<w_pad> and C<h_pad> are the gaps between panels in px (default
+24), C<rect> is C<[left, bottom, right, top]> in fractions of the figure. Panels of a GridSpec
+are moved only by a direct call.
+
+=head2 subplots_adjust
+
+=for ref
+
+Set the outer margins of the grid of panels and the gaps by hand.
+
+  $fig->subplots_adjust(left => 0.1, right => 0.95, bottom => 0.1, top => 0.9,
+                        wspace => 0.3, hspace => 0.3);
+
+C<left>, C<right>, C<bottom> and C<top> are fractions of the figure, from its lower left
+corner. C<wspace> and C<hspace> are fractions of the size of a panel (default 0.2).
+
+=head2 label_outer
+
+=for ref
+
+Write tick numbers only at the left and lower edge of a grid of panels.
+
+  $fig->label_outer;
+  $fig->label_outer(axis => 'x');
+
+The leftmost panel of each row and the lowest panel of each column keep their numbers. C<axis>
+is C<'x'>, C<'y'> or C<'both'> (default); C<axes> is an array ref of the panels to treat.
+
+=head2 label_only
+
+=for ref
+
+Write tick numbers only on the panels given.
+
+  $fig->label_only($ax);
+  $fig->label_only([$ax1, $ax2], axis => 'y');
+
+The options are those of L</label_outer>.
+
+=head2 add_connection
+
+=for ref
+
+Draw a line between a point of one panel and a point of another.
+
+  $fig->add_connection(axA => $wave, xyA => [300, 5],
+                       axB => $map,  xyB => [0.5, 1], coordsB => 'axes');
+
+C<coordsA> and C<coordsB> are C<'data'> (default), C<'axes'> (fractions of the plot area) or
+C<'figure'> (fractions of the figure), from the lower left corner; an array ref such as
+C<['data', 'axes']> gives x and y different ones. Other options: C<color>, C<lw>, C<ls>,
+C<alpha>.
+
+=head2 add_text
+
+=for ref
+
+Write text at a point of a panel or of the figure, over everything else.
+
+  $fig->add_text(text => 'N = 20', ax => $ax, xy => [1, 1], coords => 'axes',
+                 ha => 'right', offset => [0, -4]);
+
+C<coords> is as in L</add_connection>. C<offset> is in px, y downwards. Other options: C<ha>,
+C<va>, C<fontsize>, C<weight>, C<color>, C<angle>, C<alpha>.
+
+=head2 set_facecolor
+
+=for ref
+
+Keep a background color for the figure; the drawing does not use it.
+
+  $fig->set_facecolor('white');
+
+=head2 clf
+
+=for ref
+
+Remove all panels, connections and texts from the figure.
+
+  $fig->clf;
+
+=head2 save, savefig
+
+=for ref
+
+Write the figure to a PNG, PDF or SVG file.
+
+  $fig->save('plot.png');
+  $fig->save('plot.png', dpi => 192);
+  $fig->save('plot.pdf');
+
+The extension chooses the format. C<dpi> scales the figure: 96 is its own size, 192 twice as
+many pixels in both directions.
+
+=head2 show
+
+=for ref
+
+Show the figure on the screen.
+
+  $fig->show;
+  $fig->show(backend => 'gs', title => 'My plot');
+  $fig->show(backend => 'gnuplot', terminal => 'x11');
+
+C<backend> is C<'gs'> (a window of giza_server, see L<PDL::Graphics::Cairo::Driver::GS>) or
+C<'gnuplot'>. The default is the environment variable C<PDLCAIRO_BACKEND>, else C<'gs'> on
+macOS when giza_server is running or installed, else C<'gnuplot'>. C<title> and C<start> are
+for C<'gs'>, C<terminal> and C<keep> (keep the temporary PNG) for C<'gnuplot'>.
+
+=head2 to_png
+
+=for ref
+
+Return the figure as the bytes of a PNG file.
+
+  my $bytes = $fig->to_png;
+
+=head2 to_svg
+
+=for ref
+
+Return the figure as the bytes of an SVG file.
+
+  my $bytes = $fig->to_svg;
+
+=head2 to_inline
+
+=for ref
+
+Return a MIME type and the bytes of the figure, for display in a notebook.
+
+  my ($mime, $bytes) = $fig->to_inline;
+
+PNG when a panel has an image, contourf or pcolormesh, else SVG.
+
+=head2 param
+
+=for ref
+
+Make a parameter that a notebook shows as a control, and return its value.
+
+  my $freq = $fig->param('freq', 1, min => 0.1, max => 5, label => 'Frequency');
+
+This and the next two methods call L<App::PDL::Notebook::Reactive>. Where that module is not
+installed, C<param> returns the default value and the others do nothing.
+
+=head2 button
+
+=for ref
+
+Make a button in a notebook.
+
+  $fig->button('redraw', label => 'Redraw');
+
+=head2 on_change
+
+=for ref
+
+Set a function that is called when a parameter of a notebook changes.
+
+  $fig->on_change(sub { my ($name, $value) = @_; ... });
+
+=head1 SEE ALSO
+
+L<PDL::Graphics::Cairo>, L<PDL::Graphics::Cairo::Axes>, L<PDL::Graphics::Cairo::GridSpec>
+
+=cut

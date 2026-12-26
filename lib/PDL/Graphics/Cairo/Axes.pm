@@ -2988,3 +2988,894 @@ require PDL::Graphics::Cairo::Axes::Render::Stats;
 require PDL::Graphics::Cairo::Axes::Render::Text;
 
 1;
+
+__END__
+
+=head1 NAME
+
+PDL::Graphics::Cairo::Axes - one plot panel: its data, axes, labels and legend
+
+=head1 SYNOPSIS
+
+  use PDL;
+  use PDL::Graphics::Cairo qw(figure);
+
+  my $x   = sequence(200) / 10;
+  my $fig = figure(width => 800, height => 500);
+  my $ax  = $fig->axes;
+  $ax->line($x, sin($x), color => 'steelblue', lw => 2, label => 'sin');
+  $ax->set_xlabel('time (s)')->set_ylabel('amplitude')->set_title('A sine');
+  $ax->legend;
+  $fig->save('sine.png');
+
+=head1 DESCRIPTION
+
+An Axes is made by L<PDL::Graphics::Cairo::Figure> (C<axes>, C<subplots>, C<add_subplot>
+and so on), not directly. The plot methods queue what to draw; it is drawn when the figure
+is saved or shown. Except where another return value is given, a method returns the Axes,
+so calls can be chained.
+
+Data are ndarrays; C<line>, C<plot_date>, C<loglog>, C<semilogx> and C<semilogy> also take array
+refs. Options common to many plot methods:
+
+  color       a name ('steelblue'), '#rrggbb' or [r, g, b] in 0..1. Default: the next
+              color of the color cycle
+  lw          line width in px (linewidth is the same option)
+  linestyle   'solid', 'dashed', 'dotted' or 'dashdot'
+  alpha       opacity, 0..1
+  label       text for the legend
+  marker      o s ^ v < > d + x p h * P X, or 'none'
+  cmap        a colormap name (viridis plasma inferno magma jet hot cool gray coolwarm
+              RdBu) or an object such as ListedColormap makes
+  vmin, vmax  the values at the two ends of the colormap. Default: the range of the data
+
+A two-dimensional array of values has dims (rows, columns): dim 0 is y and dim 1 is x.
+
+=head1 METHODS
+
+=head2 line, plot, polyline
+
+=for ref
+
+Draw a line through points, with optional markers.
+
+  $ax->line($x, $y, color => 'red', lw => 2, ls => 'dashed', label => 'raw');
+  $ax->line($t, $eeg, decimate => 'm4');
+
+C<ls> is the same as C<linestyle>. C<marker> draws a marker at every point, of size
+C<markersize> (or C<ms>, default 4); C<< fillstyle => 'none' >> leaves markers open.
+C<< decimate => 'm4' >> draws only the first, minimum, maximum and last point of each pixel
+column (see L<PDL::Graphics::Cairo::LTTB>); the default C<'none'> draws all points.
+
+=head2 plot_date
+
+=for ref
+
+Draw a line over a date and time axis.
+
+  $ax->plot_date([1700000000, 1700003600], [1, 2]);
+  $ax->plot_date(\@datetime_objects, $y, color => 'blue');
+
+The x values are Unix times (seconds, UTC) or L<DateTime> objects. The options are those of
+C<line>. The x axis of this Axes then has date and time labels.
+
+=head2 scatter
+
+=for ref
+
+Draw a marker at each point, optionally colored by a third variable.
+
+  $ax->scatter($x, $y, s => 20, marker => '^');
+  $ax->scatter($x, $y, c => $value, cmap => 'plasma');
+
+C<s> is the area of a marker in pt^2 (default 36, as in matplotlib). An ndarray in C<c>
+colors the points through C<cmap> and adds a colorbar. C<< fillstyle => 'none' >> leaves the
+markers open.
+
+=head2 bar
+
+=for ref
+
+Draw vertical bars, optionally with error bars.
+
+  $ax->bar($x, $height, width => 0.8, yerr => $sem);
+
+Options: C<width> (default 0.8), C<bottom> (default 0), C<edgecolor>, C<yerr> (a number, one
+value per bar, or C<[$low, $high]>), C<yerr_low> and C<yerr_high>, C<capsize>.
+
+=head2 barh
+
+=for ref
+
+Draw horizontal bars.
+
+  $ax->barh($y, $width, height => 0.8, left => 0);
+
+=head2 histogram, hist
+
+=for ref
+
+Draw a histogram of the data.
+
+  $ax->hist($data, bins => 25, density => 1);
+
+C<bins> is the number of bins (default 10) between the minimum and the maximum of the data.
+With C<density> the area of the histogram is 1. The last bin is closed on both sides, the
+others on the left.
+
+=head2 hist_kde
+
+=for ref
+
+Draw a histogram with its kernel density estimate on top.
+
+  $ax->hist_kde($data, bins => 25, kde_color => 'red');
+
+A Gaussian kernel with the bandwidth 1.06 * sd * n**(-1/5). Options: C<bins> (default 25),
+C<density> (default 1), C<color> and C<label> of the histogram, C<kde_color>, C<kde_lw>,
+C<kde_label> and C<kde_points> (default 200) of the curve.
+
+=head2 errorbar
+
+=for ref
+
+Draw points with error bars in y, in x or in both.
+
+  $ax->errorbar($x, $y, yerr => $sem, capsize => 5);
+  $ax->errorbar($x, $y, yerr => $sem, lw => 0);      # points not joined
+
+C<yerr> and C<xerr> are the half lengths of the bars. The points are joined by a line unless
+C<lw> is 0.
+
+=head2 errorbar_stats
+
+=for ref
+
+Draw the mean of each group of data with an error bar.
+
+  $ax->errorbar_stats([$group1, $group2], type => 'sd');
+
+The data are an array ref of ndarrays, or one ndarray of dims (observations, groups). C<type>
+is C<'sem'> (default, the standard error), C<'sd'> (the sample standard deviation, N-1),
+C<'ci95'> (1.96 standard errors) or C<'iqr'> (half the interquartile range). C<x> gives the
+positions of the groups (default 0, 1, ...). The means are joined only when C<lw> is given.
+
+=head2 boxplot
+
+=for ref
+
+Draw a Tukey box plot of each group of data.
+
+  $ax->boxplot([$group1, $group2], positions => [1, 2], showmeans => 1);
+
+The data are given as for L</errorbar_stats>. The whiskers reach the last values within 1.5
+interquartile ranges of the box. Options: C<positions>, C<width> (default 0.5), C<showmeans>
+(default 0), C<showcaps> and C<showfliers> (default 1), C<color>, C<edgecolor>.
+
+=head2 violinplot, violin
+
+=for ref
+
+Draw the smoothed distribution of each group of data as a violin.
+
+  $ax->violinplot([$group1, $group2], colors => ['tomato', 'steelblue']);
+
+The data are given as for L</errorbar_stats>. The outline is a kernel density estimate, as in
+L</hist_kde>. Options: C<positions>, C<width> (default 0.7), C<colors> (one per group) or
+C<color>, C<showmedians> and C<showbox> (default 1), C<showmeans> (default 0), C<points>
+(default 100).
+
+=head2 qqplot
+
+=for ref
+
+Draw the quantiles of the data against those of a normal distribution.
+
+  $ax->qqplot($data);
+
+The dashed line is mean + sd * quantile. Options: C<color>, C<marker>, C<s>, C<alpha>,
+C<label> for the points; C<line_color>, C<line_label>, C<lw> for the line. The axis labels
+are filled in when they are empty.
+
+=head2 fill_between
+
+=for ref
+
+Fill the area between two curves.
+
+  $ax->fill_between($x, $lower, $upper, color => 'steelblue', alpha => 0.3);
+  $ax->fill_between($t, $erp, zeroes($t), where => ($erp > 0) & ($t > 300));
+
+C<where> is a mask with one value per point; only the runs of points where it is true are
+filled.
+
+=head2 fill
+
+=for ref
+
+Fill the area between a curve and zero, or between two curves.
+
+  $ax->fill($x, $y, color => 'orange');      # $x is an ndarray
+  $ax->fill($x, $y1, $y2);                   # as fill_between
+
+=head2 stackplot
+
+=for ref
+
+Draw several series as areas stacked on each other.
+
+  $ax->stackplot($x, $y1, $y2, $y3, labels => ['a', 'b', 'c']);
+
+Each series is a separate argument. Options: C<labels>, C<colors> (array refs) and C<alpha>.
+
+=head2 step
+
+=for ref
+
+Draw a step line.
+
+  $ax->step($x, $y, where => 'post');
+
+With C<'pre'> (default) and C<'post'> alike the line stays at y[i] until x[i+1] and jumps
+there.
+
+=head2 stem
+
+=for ref
+
+Draw a vertical line from zero to each point, with a marker at the point.
+
+  $ax->stem($x, $y, markersize => 4);
+
+=head2 pie
+
+=for ref
+
+Draw a pie chart.
+
+  $ax->pie(pdl(30, 50, 20), labels => ['a', 'b', 'c'], autopct => '%.1f%%');
+
+C<explode> moves slices out (fractions of the radius), C<startangle> is the angle of the first
+slice in degrees (default 90, the top), and C<autopct> is a C<sprintf> format for the
+percentages.
+
+=head2 imshow
+
+=for ref
+
+Draw a matrix or an RGB image, one colored cell per value.
+
+  $ax->imshow($matrix, cmap => 'viridis', origin => 'lower');
+  $ax->imshow($rgb);
+
+The dims are (rows, columns), or (rows, columns, 3) with values in 0..1. C<origin> is
+C<'upper'> (default, row 0 at the top) or C<'lower'>. Values that are not finite are left
+transparent. A matrix gets a colorbar.
+
+=head2 heatmap
+
+=for ref
+
+Draw a matrix with labeled rows and columns, optionally with the values written in.
+
+  $ax->heatmap($matrix, annot => 1, fmt => '%.2f',
+               xticklabels => \@columns, yticklabels => \@rows);
+
+Row 0 is at the top. Values that are not finite leave their cell empty.
+
+=head2 pcolormesh, pcolor
+
+=for ref
+
+Draw a matrix on a grid of uneven spacing.
+
+  $ax->pcolormesh($x_edges, $y_edges, $z);
+
+The edges are one longer than the cells: C<$z> has dims (rows, columns) for rows + 1 values in
+C<$y_edges> and columns + 1 values in C<$x_edges>.
+
+=head2 contour
+
+=for ref
+
+Draw contour lines of a matrix.
+
+  $ax->contour($x, $y, $z, levels => [0, 1, 2], colors => 'black');
+
+C<$z> has dims (rows, columns) = (nelem of C<$y>, nelem of C<$x>). C<levels> is an array ref
+of values or their number (default 8). C<colors>, C<linewidths> and C<linestyles> take one
+value or an array ref used in turn.
+
+=head2 contourf
+
+=for ref
+
+Draw a matrix as colors at given x and y positions.
+
+  $ax->contourf($x, $y, $z, cmap => 'coolwarm');
+
+C<$z> has dims (rows, columns) = (nelem of C<$y>, nelem of C<$x>). Each cell between four grid
+points is filled with the color of their mean.
+
+=head2 hexbin
+
+=for ref
+
+Draw the density of points as colored hexagons.
+
+  $ax->hexbin($x, $y, gridsize => 30, mincnt => 1);
+
+C<gridsize> is the number of hexagons across (default 20). Hexagons with fewer than C<mincnt>
+points (default 1) are not drawn.
+
+=head2 specgram
+
+=for ref
+
+Draw the spectrogram of a signal (short-time Fourier transform).
+
+  $ax->specgram($signal, Fs => 500, NFFT => 256, noverlap => 192);
+
+The options are:
+
+  Fs         sampling rate in Hz (default 1)
+  NFFT       samples per window (default 256)
+  noverlap   samples shared by neighbouring windows (default NFFT / 2)
+  window     'hann' (default), 'hamming', 'blackman' or 'none'
+  detrend    'none' (default) or 'mean'
+  sides      'onesided' (default) or 'twosided'
+  scale      'dB' (default) or 'linear'
+
+=head2 quiver
+
+=for ref
+
+Accepts a vector field and widens the axis ranges to it, but draws no arrows.
+
+  $ax->quiver($x, $y, $u, $v);
+
+=head2 eventplot
+
+=for ref
+
+Accepts rows of event times and widens the axis ranges to them, but draws no marks.
+
+  $ax->eventplot([\@row1, \@row2]);
+
+=head2 axhline
+
+=for ref
+
+Draw a horizontal line across the panel.
+
+  $ax->axhline(0, color => 'gray', lw => 0.8, ls => 'dashed');
+
+=head2 axvline
+
+=for ref
+
+Draw a vertical line across the panel.
+
+  $ax->axvline(300, color => 'red');
+
+=head2 hlines
+
+=for ref
+
+Draw several horizontal lines across the panel.
+
+  $ax->hlines([1, 2, 3], $xmin, $xmax, color => 'gray');
+
+The lines run across the whole panel: C<$xmin> and C<$xmax> are not used.
+
+=head2 vlines
+
+=for ref
+
+Draw several vertical lines across the panel.
+
+  $ax->vlines([100, 200], $ymin, $ymax, color => 'gray');
+
+The lines run across the whole panel: C<$ymin> and C<$ymax> are not used.
+
+=head2 axhspan
+
+=for ref
+
+Shade a range of y across the panel.
+
+  $ax->axhspan(-1, 1, color => 'yellow', alpha => 0.2);
+
+=head2 axvspan
+
+=for ref
+
+Shade a range of x over the height of the panel.
+
+  $ax->axvspan(250, 500, color => 'yellow', alpha => 0.2);
+
+=head2 text
+
+=for ref
+
+Write text at a point in data coordinates.
+
+  $ax->text(300, 5, "P300\nN = 20", ha => 'center', va => 'bottom', fontsize => 11);
+
+C<ha> (or C<halign>) is C<'left'> (default), C<'center'> or C<'right'>; C<va> (or C<valign>)
+is C<'bottom'> (default), C<'middle'> or C<'top'>. C<rotation> is in degrees,
+counterclockwise. C<line_spacing> (default 1.2) applies to text with several lines.
+
+=head2 annotate
+
+=for ref
+
+Write text with an arrow to a point.
+
+  $ax->annotate('peak', xy => [300, 8], xytext => [400, 12], color => 'red');
+
+C<xy> is the point and C<xytext> the place of the text, in data coordinates.
+C<< arrowprops => 0 >> leaves out the arrow.
+
+=head2 xlim, set_xlim
+
+=for ref
+
+Set the range of the x axis.
+
+  $ax->xlim(-100, 900);
+
+The first value is at the left.
+On a twin that shares the x axis (see L</twinx>) this sets the range of the parent.
+
+=head2 ylim, set_ylim
+
+=for ref
+
+Set the range of the y axis.
+
+  $ax->ylim(-10, 10);
+  $ax->ylim(10, -10);      # negative up
+
+The first value is at the bottom.
+
+=head2 get_xlim
+
+=for ref
+
+Return the range of the x axis as (low, high).
+
+  my ($lo, $hi) = $ax->get_xlim;
+
+The range given with C<xlim>, else the one of the last drawing, else (0, 1).
+
+=head2 get_ylim
+
+=for ref
+
+Return the range of the y axis as (low, high).
+
+  my ($lo, $hi) = $ax->get_ylim;
+
+As L</get_xlim>; the lower value comes first also when the axis is reversed.
+
+=head2 set_limits
+
+=for ref
+
+Set the ranges of both axes.
+
+  $ax->set_limits($xmin, $xmax, $ymin, $ymax);
+
+=head2 invert_yaxis
+
+=for ref
+
+Let the y axis increase downwards.
+
+  $ax->invert_yaxis;
+
+=head2 invert_xaxis
+
+=for ref
+
+Accepted for code written for matplotlib; the x axis is not reversed.
+
+  $ax->invert_xaxis;
+
+C<< $ax->xlim($high, $low) >> reverses it.
+
+=head2 set_xscale
+
+=for ref
+
+Make the x axis linear or logarithmic.
+
+  $ax->set_xscale('log');      # or 'linear'
+
+=head2 set_yscale
+
+=for ref
+
+Make the y axis linear or logarithmic.
+
+  $ax->set_yscale('log');      # or 'linear'
+
+=head2 loglog
+
+=for ref
+
+Draw a line with both axes logarithmic.
+
+  $ax->loglog($x, $y, label => 'power');
+
+=head2 semilogx
+
+=for ref
+
+Draw a line with a logarithmic x axis.
+
+  $ax->semilogx($x, $y);
+
+=head2 semilogy
+
+=for ref
+
+Draw a line with a logarithmic y axis.
+
+  $ax->semilogy($x, $y);
+
+=head2 set_aspect
+
+=for ref
+
+Give x and y the same number of pixels per unit.
+
+  $ax->set_aspect('equal');
+  $ax->set_aspect('equal', 'W');
+
+The optional second argument says to which side the narrower plot area is moved: C<'C'>
+(default, centered), C<'W'>, C<'E'>, C<'N'> or C<'S'>.
+
+=head2 margins
+
+=for ref
+
+Accepted for code written for matplotlib; it does nothing.
+
+  $ax->margins(0.05);
+
+=head2 set_title, title
+
+=for ref
+
+Set the title of the panel.
+
+  $ax->set_title('Grand average');
+  $ax->title('Grand average');
+
+C<title> does the same but does not return the Axes; without an argument it returns the
+title.
+
+=head2 set_xlabel, xlabel
+
+=for ref
+
+Set the label of the x axis.
+
+  $ax->set_xlabel('time (ms)');
+
+C<xlabel> does the same but does not return the Axes; without an argument it returns the
+label.
+
+=head2 set_ylabel, ylabel
+
+=for ref
+
+Set the label of the y axis.
+
+  $ax->set_ylabel('amplitude (uV)');
+  $ax->set_ylabel('Cz', rotation => 0);      # written horizontally
+
+C<ylabel> does the same (without C<rotation>) but does not return the Axes; without an
+argument it returns the label.
+
+=head2 set_right_ylabel
+
+=for ref
+
+Set the label of the right y axis of a twin made with twinx.
+
+  my $right = $ax->twinx;
+  $right->set_right_ylabel('power');
+
+=head2 xticks, set_xticks
+
+=for ref
+
+Set the positions of the ticks of the x axis, and their labels.
+
+  $ax->xticks([0, 1, 2], ['a', 'b', 'c']);
+  $ax->xticks(sequence(5) * 100);
+
+=head2 yticks, set_yticks
+
+=for ref
+
+Set the positions of the ticks of the y axis, and their labels.
+
+  $ax->yticks([0, 5, 10]);
+
+=head2 set_xticklabels
+
+=for ref
+
+Set the labels of the ticks of the x axis.
+
+  $ax->set_xticklabels(\@labels, rotation => 45);
+
+=head2 set_yticklabels
+
+=for ref
+
+Set the labels of the ticks of the y axis.
+
+  $ax->set_yticklabels(\@labels);
+
+=head2 xaxis_formatter
+
+=for ref
+
+Set a function that makes the tick labels of the x axis.
+
+  $ax->xaxis_formatter(sub { my ($value, $index) = @_; sprintf '%d ms', $value });
+
+=head2 yaxis_formatter
+
+=for ref
+
+Set a function that makes the tick labels of the y axis.
+
+  $ax->yaxis_formatter(sub { sprintf '%.0f%%', 100 * $_[0] });
+
+=head2 set_major_formatter
+
+=for ref
+
+Set the tick label function of the axis named by the first argument.
+
+  $ax->set_major_formatter('y', sub { sprintf '%.2f', $_[0] });
+
+=head2 tick_params
+
+=for ref
+
+Set the look of the ticks and of their labels.
+
+  $ax->tick_params(axis => 'x', length => 6, direction => 'in', labelsize => 9);
+
+C<axis> is C<'x'>, C<'y'> or C<'both'> (default), C<which> is C<'major'> (default),
+C<'minor'> or C<'both'>. The other keys:
+
+  length, width, color, direction      of the tick marks; direction is 'out', 'in' or 'inout'
+  labelsize, labelcolor, labelrotation, pad
+                                       of the numbers
+  colors                               color and labelcolor together
+  bottom, top, left, right             whether marks are drawn on that side (1 or 0)
+  labelbottom, labeltop, labelleft, labelright
+                                       whether numbers are drawn on that side (1 or 0)
+
+=head2 minorticks_on
+
+=for ref
+
+Draw minor ticks.
+
+  $ax->minorticks_on;
+
+=head2 minorticks_off
+
+=for ref
+
+Do not draw minor ticks.
+
+  $ax->minorticks_off;
+
+=head2 set_minor_locator
+
+=for ref
+
+Set into how many parts the minor ticks divide a major interval, and draw them.
+
+  $ax->set_minor_locator(4);
+
+=head2 set_grid, grid
+
+=for ref
+
+Turn the grid lines on or off.
+
+  $ax->set_grid(1, color => [0.8, 0.8, 0.8]);
+  $ax->grid(1);
+
+C<grid> takes no options and does not return the Axes; without an argument it returns the
+setting.
+
+=head2 axis
+
+=for ref
+
+Show or hide the frame, ticks, labels, legend and colorbar.
+
+  $ax->axis('off');      # or 'on'
+
+=head2 set_facecolor
+
+=for ref
+
+Set the background color of the plot area.
+
+  $ax->set_facecolor('#EAEAF2');
+
+=head2 legend
+
+=for ref
+
+Show the legend of the plots that were given a label.
+
+  $ax->legend(loc => 'upper left');
+  $ax->legend(loc => 'outside');
+
+C<loc> is C<'upper right'> (default), C<'upper left'>, C<'lower right'> or C<'lower left'>
+inside the frame, or outside it: C<'outside top'> (one row beside the title),
+C<'outside right'> (a column), or C<'outside'>, which is the row for up to C<outside_max>
+entries (default 3) and the column for more.
+
+=head2 colorbar
+
+=for ref
+
+Set the place and the label of the colorbar, or add one with its own colormap.
+
+  $ax->colorbar(location => 'bottom', label => 'uV');
+  $ax->colorbar(cmap => 'RdBu', vmin => -5, vmax => 5);
+
+The options are:
+
+  location     'right' (default), 'left', 'top' or 'bottom' (or loc)
+  label        text along the bar
+  width, pad   thickness of the bar and its distance from the plot, in px
+  length       length of the bar as a fraction of the plot (or shrink)
+  tick_step    put the ticks at the multiples of this value
+  reserve      0: take no room for the bar from the plot area
+  cmap, vmin, vmax
+               a colorbar that does not come from a plot of this Axes. The colormap
+               object needs rgb_at($v), $v in 0..1. Such a bar is drawn also after
+               axis('off')
+
+=head2 twinx
+
+=for ref
+
+Make a second Axes over this one that shares the x axis and has its y axis on the right.
+
+  my $right = $ax->twinx;
+  $right->line($x, $y2, color => 'red');
+  $right->set_ylabel('power');
+
+Returns the new Axes, which already belongs to the figure.
+
+=head2 twiny
+
+=for ref
+
+Make a second Axes over this one that shares the y axis and has its x axis at the top.
+
+  my $top = $ax->twiny;
+
+Returns the new Axes, which already belongs to the figure.
+
+=head2 inset_axes
+
+=for ref
+
+Make a small Axes inside this one.
+
+  my $in = $ax->inset_axes([0.6, 0.6, 0.35, 0.35]);
+
+The numbers are left, bottom, width and height as fractions of this panel with its margins,
+from its lower left corner. Returns the new Axes. Call it after the layout is set
+(C<< $fig->tight_layout >>), since the position is fixed at the call.
+
+=head2 set_position
+
+=for ref
+
+Place the panel in the figure by hand.
+
+  $ax->set_position([0.1, 0.1, 0.5, 0.8]);
+
+The numbers are left, bottom, width and height as fractions of the figure, from its lower
+left corner. They include the margins for ticks and labels.
+
+=head2 set_tight_layout
+
+=for ref
+
+Does nothing but warn: tight_layout is a method of the figure.
+
+  $fig->tight_layout;      # use this instead
+
+=head2 clip_pad_top
+
+=for ref
+
+Set how far above the plot area data may be drawn, in px.
+
+  $ax->clip_pad_top(0);
+
+The default is 15. Without an argument it returns the setting.
+
+=head2 data_to_pixel
+
+=for ref
+
+Convert a point from data coordinates to pixels of the figure.
+
+  my ($px, $py) = $ax->data_to_pixel(300, 5);
+
+Returns an empty list before the figure is drawn. Pixels count from the upper left corner.
+
+=head2 axes_to_pixel
+
+=for ref
+
+Convert fractions of the plot area to pixels of the figure.
+
+  my ($px, $py) = $ax->axes_to_pixel(0, 1);      # upper left corner of the plot area
+
+Returns an empty list before the figure is drawn.
+
+=head2 image_frac_to_data
+
+=for ref
+
+Convert fractions of the figure to data coordinates, for a mouse position.
+
+  my ($x, $y) = $ax->image_frac_to_data($fx, $fy);
+
+(0, 0) is the upper left corner of the figure and (1, 1) the lower right one, as giza_server
+reports the mouse. Returns (undef, undef) outside the plot area, and dies before the figure is
+drawn. The conversion is linear, also for logarithmic axes.
+
+=head2 data_to_image_frac
+
+=for ref
+
+Convert a point from data coordinates to fractions of the figure.
+
+  my ($fx, $fy) = $ax->data_to_image_frac($x, $y);
+
+The reverse of L</image_frac_to_data>.
+
+=head2 cla, clear
+
+=for ref
+
+Remove all plots, the axis ranges and the colorbar from the panel.
+
+  $ax->cla;
+
+=head2 draw
+
+=for ref
+
+Draw the panel with a drawing backend; the figure calls this.
+
+  $ax->draw($driver);
+
+=head1 SEE ALSO
+
+L<PDL::Graphics::Cairo>, L<PDL::Graphics::Cairo::Figure>, L<PDL::Graphics::Cairo::PolarAxes>
+
+=cut

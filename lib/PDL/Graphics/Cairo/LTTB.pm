@@ -208,23 +208,21 @@ sub m4 {
 1;
 __END__
 
-=encoding utf8
-
 =head1 NAME
 
-PDL::Graphics::Cairo::LTTB - 折れ線の間引き(LTTB・最小最大・M4)
+PDL::Graphics::Cairo::LTTB - reduce the points of a line for drawing (M4, LTTB, minimum and maximum)
 
 =head1 SYNOPSIS
 
   use PDL::Graphics::Cairo::LTTB qw(lttb lttb_minmax lttb_step m4 m4_index_px);
 
-  # M4: 描画のときに Axes の座標変換で画素の列を決める(ふつうはこれ)
+  # M4 with the pixel columns of the final drawing (the usual way)
   $ax->line($t, $eeg_ch, decimate => 'm4');
 
-  # M4: 描画領域の位置を自分で渡す
+  # M4 with the place of the plot area given by hand
   my ($x_d, $y_d) = m4($t, $eeg_ch, x0 => 0, x1 => 10, left => 68, width => 1002);
 
-  # バケットごとの最小・最大
+  # minimum and maximum of equal parts
   my ($x_d, $y_d) = lttb_minmax($t, $eeg_ch, 1600);
 
   # LTTB
@@ -232,33 +230,67 @@ PDL::Graphics::Cairo::LTTB - 折れ線の間引き(LTTB・最小最大・M4)
 
 =head1 DESCRIPTION
 
-=head2 m4 / m4_index_px
+Reduces the points of a line before it is drawn. All functions take x in ascending order.
 
-画素の列ごとに、最初・最小・最大・最後の 4 点を選ぶ(M4。Jugel et al., PVLDB 2014)。
-点の数は元の点数によらず、描画領域の列数の 4 倍以下になる。
-太さ 1 px のアンチエイリアスなしの線なら、間引かない描画と同じ画素が塗られる。
-アンチエイリアス付きの線では、1 列に多くの点が重なる所の縁が、間引かない描画よりわずかに薄い。
+=head1 FUNCTIONS
 
-C<m4_index_px($px, $y, $lo, $hi)> は画素の x(昇順)から選んだ添字(long)を返す。
-描画領域の外の点は、領域に入る直前と出た直後の 1 点ずつだけ残す。
-C<$px> が昇順でなければ、全点の添字を返す(間引かない)。
+=head2 m4
 
-C<m4($x, $y, x0 =E<gt> .., x1 =E<gt> .., left =E<gt> .., width =E<gt> ..)> は、
-データ座標の [x0, x1] が画素の [left, left + width] に描かれるとして間引いた ($x, $y) を返す。
+=for ref
 
-C<$ax-E<gt>line($x, $y, decimate =E<gt> 'm4')> は、描画のときに確定した座標変換で
-列を決めるので、tight_layout や窓の大きさの変更の後も列がそろう。
-マーカーは間引かない(全点に描く)。
+Keep the first, minimum, maximum and last point of each pixel column.
+
+  my ($x_d, $y_d) = m4($x, $y, x0 => 0, x1 => 10, left => 68, width => 1002);
+
+The data range [x0, x1] is drawn on the pixels [left, left + width]. At most 4 points per
+column are kept, whatever the number of points (Jugel et al., PVLDB 2014). A line 1 px wide
+without antialiasing colors the same pixels as the line through all points; with antialiasing
+the edges of dense columns are slightly lighter.
+
+C<< $ax->line($x, $y, decimate => 'm4') >> does this with the columns of the final drawing, so
+they stay right after C<tight_layout> and changes of the window size. Markers are drawn at all
+points.
+
+=head2 m4_index_px
+
+=for ref
+
+Return the indices of the points that M4 keeps, from x in pixels.
+
+  my $index = m4_index_px($px, $y, $lo, $hi);
+
+C<$lo> and C<$hi> are the left and right edge of the plot area. Of the points outside it only
+the one just before and the one just after are kept. If C<$px> is not ascending all points are
+kept.
 
 =head2 lttb
 
-Largest-Triangle-Three-Buckets(Steinarsson 2013)。点の数を n_out にする。
-画面の画素とは関係なく、形が似るように点を選ぶ近似。Perl のループはバケット数回。
+=for ref
+
+Reduce a line to n points that keep its shape (Largest-Triangle-Three-Buckets).
+
+  my ($x_d, $y_d) = lttb($x, $y, 1600);
+
+An approximation (Steinarsson 2013) that does not look at pixels. It loops in Perl over the
+buckets, one per point kept.
 
 =head2 lttb_minmax
 
-バケットごとに最小・最大の 2 点を選ぶ。Perl のループはバケット数回で、lttb より速い。
-バケットが画素の列にそろっておらず最初・最後の点を持たないので、
-1 列に多くの点が入る波形では、間引かない描画より線が細く・薄くなる。
+=for ref
+
+Keep the minimum and the maximum of each of n/2 equal parts of a line.
+
+  my ($x_d, $y_d) = lttb_minmax($x, $y, 1600);
+
+Faster than L</lttb>. The parts are not aligned to pixel columns, so a dense line comes out
+thinner and lighter than the line through all points.
+
+=head2 lttb_step
+
+=for ref
+
+Return the step that leaves about two points per pixel.
+
+  my $step = lttb_step($n_points, $n_pixels);
 
 =cut

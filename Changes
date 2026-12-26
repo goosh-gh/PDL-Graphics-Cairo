@@ -121,6 +121,14 @@ Revision history for PDL-Graphics-Cairo
     any other unknown style is drawn as 'o' with a warning. The square is now
     drawn as a path like the other polygons (edge pixels differ by at most
     2/255). (t/78)
+  - The functions of the figure, the panels (Axes and PolarAxes), GridSpec,
+    the colormaps, LTTB, SceneExport, Driver::GS and Driver::GS3D have a
+    description each, and Makefile.PL registers them for help and apropos of
+    the PDL shell (PDL 2.105 or later). t/pdldoc.t checks that no
+    description is missing.
+  - The POD of figure and subplots gave figsize in pixels; it is in inches.
+  - PDL::Graphics::Cairo::ColorMap no longer offers to export colormap, a
+    function that does not exist.
 
 0.43  2026-10-19
   - twinx: the right label (set_right_ylabel, or the twin's ylabel) is

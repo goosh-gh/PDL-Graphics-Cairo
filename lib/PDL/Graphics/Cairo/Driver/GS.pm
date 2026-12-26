@@ -1322,6 +1322,8 @@ sub _save_window {
 
 __END__
 
+=encoding utf8
+
 =head1 NAME
 
 PDL::Graphics::Cairo::Driver::GS - giza_server backend via GSP protocol
@@ -1346,6 +1348,83 @@ giza_server に送って表示する。テンポラリファイルを一切作�
 giza_server は Linux では GTK3+Cairo、macOS では Cocoa(NSWindow) で
 描画するが、クライアントから見た契約（デバイス名/プロトコル/ソケット
 パス）は同一。
+
+=head1 METHODS
+
+=head2 show
+
+=for ref
+
+Show a figure in a window of giza_server; the figure's show calls this.
+
+  my $gs = PDL::Graphics::Cairo::Driver::GS->new(width => 800, height => 600, title => 'EEG');
+  $gs->show($fig);
+
+The window stays when the program ends.
+
+=head2 show_interactive
+
+=for ref
+
+Show a figure that is drawn again when a slider, the mouse or the window size changes.
+
+  $gs->show_interactive(
+      init   => { 0 => 0.5, 1 => 0.5 },
+      render => sub { my ($state, $w, $h) = @_; ...; return $fig },
+  );
+
+Returns when the window is closed. C<render> returns the figure for the present state:
+C<< $state->{0} >> is the horizontal slider and C<< $state->{1} >> the vertical one, both
+0..1. The other options are:
+
+  init             the state at the start
+  slider_labels    { 0 => 'position', 1 => sub { my ($value, $state) = @_; ... } }: what each
+                   slider does, shown in the window title
+  on_cursor, on_pick
+                   called with ($fx, $fy, $button), fractions of the image from the upper left
+  on_zoom          called with ($zoom, $pan_x, $pan_y)
+  cursor_overlay   1: draw again when the mouse moves or clicks. The state then has
+                   _cursor_x and _cursor_y (data coordinates, undef outside the plot area),
+                   _cursor_fx, _cursor_fy, _cursor_btn and _cursor_type ('cursor' or 'pick')
+  redraw_key       sub { my ($state) = @_; return $string }: with cursor_overlay, draw again
+                   only when the string or the window size changed
+  zoom_pan_redraw  1: draw again on zoom and pan, with the new range in the state as
+                   _zoom_xlim_lo, _zoom_xlim_hi, _zoom_ylim_lo and _zoom_ylim_hi
+
+=head2 show_grid_scrub
+
+=for ref
+
+Show a grid of panels whose panels open enlarged, with a common latency line.
+
+  $gs->show_grid_scrub(
+      grid_render => sub { my ($state, $w, $h) = @_; ...; return $fig },
+      cell_render => sub { my ($index, $state, $w, $h) = @_; ...; return $fig },
+  );
+
+A double click on a panel opens a window with the figure of C<cell_render>, where C<$index> is
+the number of the panel in the grid. Moving the mouse there shows the nearest data point, and
+dragging marks it and draws a line at its x in all panels of the grid. The other options are:
+
+  init         the state shared by all windows
+  zoom_size    [width, height] of the enlarged window (default: as the grid)
+  main_scrub   1: clicking and dragging in the grid sets the latency too
+  static_key   sub { my ($state) = @_; return $string }: draw the panels of the grid once and
+               again only when the string or the window size changes
+  vline        { color => [r, g, b], lw => 1.2 }: the latency line
+  marker       { color => [r, g, b], ms => 7, marker => 'o' }: the marked point
+  readout      sub { my ($x, $y) = @_; return $text }: the text for the point
+  cell_title   sub { my ($index) = @_; return $title }: the title of an enlarged window
+
+A panel with C<< $ax->{_scrub_skip} = 1 >> gets no line and is always drawn again.
+
+=head2 run
+
+=for ref
+
+Handle the messages of a window until it is closed; show_interactive calls this.
+
+  $gs->run($socket, $render, $state, $seq);
 
 =head1 START MODES
 

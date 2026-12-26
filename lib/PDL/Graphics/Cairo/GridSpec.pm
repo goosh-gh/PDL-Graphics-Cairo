@@ -194,3 +194,65 @@ sub row_span { ($_[0]->r0, $_[0]->r1) }
 sub col_span { ($_[0]->c0, $_[0]->c1) }
 
 1;
+
+__END__
+
+=head1 NAME
+
+PDL::Graphics::Cairo::GridSpec - a grid of cells that panels can span
+
+=head1 SYNOPSIS
+
+  my $gs   = $fig->add_gridspec(2, 2, height_ratios => [2, 1], hspace => 0.4);
+  my $top  = $fig->add_subplot($gs->at(0, ':'));      # the whole first row
+  my $left = $fig->add_subplot($gs->at(1, 0));
+
+=head1 DESCRIPTION
+
+A GridSpec is made with C<add_gridspec> of L<PDL::Graphics::Cairo::Figure>. The options are:
+
+  left, right      edges of the grid as fractions of the figure width (default 0.10, 0.95)
+  bottom, top      as fractions of the figure height, from the bottom (default 0.08, 0.92)
+  wspace, hspace   gaps between the cells, as a fraction of a cell (default 0.25, 0.30)
+  width_ratios     array ref: relative widths of the columns
+  height_ratios    array ref: relative heights of the rows
+  cell_margins     fixed margins in px between a cell and its plot area: a number for all
+                   sides or { left => 30, bottom => 20 }, where a side not named is 0.
+                   Default: chosen by tight_layout
+
+=head1 METHODS
+
+=head2 at
+
+=for ref
+
+Return a cell or a block of cells, for add_subplot.
+
+  $gs->at(0, 1);             # row 0, column 1
+  $gs->at(0, ':');           # all of row 0
+  $gs->at('0:2', 1);         # rows 0 and 1
+  $gs->at([0, 2], [1, 3]);   # rows 0 and 1, columns 1 and 2
+
+Rows and columns count from 0; the end of a range is not included.
+
+=head2 pixel_rect
+
+=for ref
+
+Return the place of a block of cells as (x, y, width, height) in px.
+
+  my ($x, $y, $w, $h) = $gs->pixel_rect($row0, $row1, $col0, $col1);
+
+The ends C<$row1> and C<$col1> are not included; x and y are the upper left corner.
+
+=head2 cell_margins_px
+
+=for ref
+
+Return cell_margins as (left, right, top, bottom) in px.
+
+  my @margins = $gs->cell_margins_px;
+
+An empty list when C<cell_margins> is not set.
+
+=cut

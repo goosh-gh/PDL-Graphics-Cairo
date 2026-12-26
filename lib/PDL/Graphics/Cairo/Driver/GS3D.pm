@@ -2325,6 +2325,106 @@ Driver::GS を継承し、GSPプロトコルに 3D描画メッセージ (0x24〜
 PDL側でCPU行列演算により投影を行い、スクリーン座標の線分・点リストを
 Cocoa/Xlibクライアントに送信する。OpenGL不要。
 
+=head1 METHODS
+
+=head2 new
+
+=for ref
+
+Make a 3D view of a scene.
+
+  my $drv = PDL::Graphics::Cairo::Driver::GS3D->new(scene => $scene, width => 600, height => 600);
+
+The options are:
+
+  scene          hash ref: points, colors and mesh->{verts}, mesh->{faces}, mesh->{vcolors}
+                 are ndarrays of dims (n, 3), labels is an array ref
+  width, height  size of the window in px
+  title          title of the window
+  render         'line' (default) or 'zbuffer', how the mesh is drawn
+  pivot          [x, y, z], the center of rotation (default: the origin)
+  zoom           magnification
+  perspective    1 (default) or 0
+  on_pick        called with ($vertex, $x, $y, $z) on a click on the mesh
+  on_hover       called with the same under the mouse; returns the text to show
+  lod            { coarse => $mesh, fine => $mesh }: the coarse one is drawn while dragging
+  stage          'auto' (default), 'A' (this program draws each frame) or 'B' (giza_server
+                 rotates the mesh)
+  overlay_depth  1 (default): in stage B hide points and labels behind the mesh
+
+=head2 run
+
+=for ref
+
+Show the 3D window and handle the mouse until it is closed.
+
+  $drv->run;
+
+Dragging rotates, the wheel zooms. The key C<p> switches the projection and C<r> resets the
+view.
+
+=head2 view
+
+=for ref
+
+Set the direction of view, the center or the zoom.
+
+  $drv->view('left');                       # top bottom front back left right
+  $drv->view(elev => 30, azim => -90);      # degrees
+  $drv->view(toward => 'O1');               # a label or [x, y, z] faces the viewer
+  $drv->view(look_at => [0, 0, 40], zoom => 2);
+
+C<elev> 90 is from above. C<azim> 0 is from the back, 90 from the right and 180 from the front.
+
+=head2 projection
+
+=for ref
+
+Set the projection to 'ortho' or 'perspective', or return it.
+
+  $drv->projection('ortho');
+
+=head2 pose
+
+=for ref
+
+Return the present view as a hash: qrot, zoom, pivot and projection.
+
+  my %pose = $drv->pose;
+
+C<qrot> is the rotation as a quaternion [w, x, y, z].
+
+=head2 set_vertex_colors
+
+=for ref
+
+Change the colors of the vertices of the mesh.
+
+  $drv->set_vertex_colors($rgb);      # dims (vertices, 3), values 0..1
+
+They show with C<< render => 'zbuffer' >> or in stage B.
+
+=head2 play
+
+=for ref
+
+Play colors of the mesh that change over time.
+
+  $drv->play(times => $ms, colors => $rgb, speed => 0.1, loop => 1);
+  $drv->run;
+
+C<times> is in ms, ascending. C<colors> has dims (vertices, 3, times), or is a function called
+with (index, time) that returns the colors of one time. C<speed> 1 is real time; frames that
+cannot be drawn in time are skipped. The space bar pauses.
+
+=head2 pause
+
+=for ref
+
+Pause (1) or resume (0) the playing, or return whether it is paused.
+
+  $drv->pause(1);
+
 =head1 STATUS (2026-06-23 更新 — クォータニオン方式への移行)
 
 解決済み:

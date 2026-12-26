@@ -433,3 +433,73 @@ sub _usd_name {
 }
 
 1;
+
+__END__
+
+=head1 NAME
+
+PDL::Graphics::Cairo::SceneExport - write a 3D scene to an OBJ or USDA file
+
+=head1 SYNOPSIS
+
+  use PDL::Graphics::Cairo::SceneExport qw(normalize_pdl_scene write_scene);
+
+  my $plain = normalize_pdl_scene($scene);      # the scene of Driver::GS3D
+  write_scene($plain, 'usda', 'head.usda');
+
+=head1 DESCRIPTION
+
+A plain scene is a hash ref of flat array refs, coordinates in mm:
+
+  mesh     { verts => [x0, y0, z0, ...], faces => [a0, b0, c0, ...] (from 0),
+             vcolors => [r0, g0, b0, ...] or color => [r, g, b] }
+  points   [x0, y0, z0, ...]            electrodes
+  pcolors  [r0, g0, b0, ...]
+  labels   ['Fp1', ...]
+
+=head1 FUNCTIONS
+
+=head2 normalize_pdl_scene
+
+=for ref
+
+Convert a scene of ndarrays, as Driver::GS3D takes it, to a plain scene.
+
+  my $plain = normalize_pdl_scene($scene);
+
+Faces that count from 1 are changed to count from 0.
+
+=head2 write_scene
+
+=for ref
+
+Write a plain scene to a file in the format 'obj' or 'usda'.
+
+  write_scene($plain, 'obj', 'head.obj', electrode_diameter => 8);
+
+The third argument is a file name or an open file handle. The options are those of
+L</scene_to_obj> and L</scene_to_usda>.
+
+=head2 scene_to_obj
+
+=for ref
+
+Return a plain scene as the text of an OBJ file.
+
+  my $text = scene_to_obj($plain, %opt);
+
+Options: C<mesh_name> (default C<'cortex'>), C<electrode_diameter> (8 mm),
+C<electrode_height> (2 mm), C<electrode_segments> (20).
+
+=head2 scene_to_usda
+
+=for ref
+
+Return a plain scene as the text of a USDA file.
+
+  my $text = scene_to_usda($plain, %opt);
+
+The options of L</scene_to_obj>, and C<usda_upaxis> (default C<'Z'>),
+C<usda_meters_per_unit> (0.001), and C<bare_header> to leave both out.
+
+=cut

@@ -625,7 +625,7 @@ __END__
 
 =head1 NAME
 
-PDL::Graphics::Cairo::PolarAxes — 極座標プロット (matplotlib polar projection 相当)
+PDL::Graphics::Cairo::PolarAxes - a panel in polar coordinates
 
 =head1 SYNOPSIS
 
@@ -637,48 +637,176 @@ PDL::Graphics::Cairo::PolarAxes — 極座標プロット (matplotlib polar proj
 
   my $fig = figure(width=>600, height=>600);
   my $ax  = $fig->add_subplot(1,1,1, projection=>'polar');
-  $ax->plot($theta, $r, color=>'steelblue', lw=>2, label=>'sin²(2θ)');
+  $ax->plot($theta, $r, color=>'#4682b4', lw=>2, label=>'sin(2 theta)**2');
   $ax->set_title('Rose Curve');
   $ax->legend();
   $fig->tight_layout();
   $fig->save('polar.png');
 
+=head1 DESCRIPTION
+
+An Axes with an angle and a radius. It is made with
+C<< $fig->add_subplot(1, 1, 1, projection => 'polar') >>. Angles of the data are in radians,
+angles of the settings in degrees. Colors are '#rrggbb' or
+[r, g, b] in 0..1; a color name is drawn black.
+Every method returns the Axes.
+
 =head1 METHODS
 
-=head2 plot($theta, $r, %opt)
+=head2 plot, line
 
-Polar line plot. C<$theta> in radians.
+=for ref
 
-=head2 scatter($theta, $r, %opt)
+Draw a line through points given by angle and radius.
 
-Polar scatter plot.
+  $ax->plot($theta, $r, color => '#4682b4', lw => 2, label => 'tuning');
 
-=head2 bar($theta, $r, %opt)
+Options: C<color>, C<lw>, C<linestyle>, C<alpha>, C<label>, C<marker>, C<markersize>,
+C<fillstyle>, as for C<line> of L<PDL::Graphics::Cairo::Axes>.
 
-Rose diagram / wind rose bar chart.
+=head2 scatter
 
-=head2 fill($theta, $r, %opt)
+=for ref
 
-Filled polar region.
+Draw a marker at each point given by angle and radius.
 
-=head2 set_theta_zero_location($loc)
+  $ax->scatter($theta, $r, s => 16, marker => 'o');
 
-Set the location of the 0° angle: C<'N'>, C<'E'> (default), C<'S'>, C<'W'>.
+C<s> is the area of a marker in pt^2 (default 36).
 
-=head2 set_theta_direction($dir)
+=head2 bar
 
-C<1> = counterclockwise (default, mathematical). C<-1> = clockwise (compass/bearing).
+=for ref
 
-=head2 set_rmax($r)
+Draw bars from the center, a rose diagram.
 
-Set maximum radius.
+  $ax->bar($theta, $r, width => 0.3, bottom => $lower);
 
-=head2 set_rticks(\@ticks)
+C<$theta> is the middle of each bar. C<width> is in radians (default: the bars fill the
+circle). C<bottom> is a number or an ndarray, for stacked bars.
 
-Specify r-axis tick values.
+=head2 fill
 
-=head2 set_thetagrids(\@degrees)
+=for ref
 
-Specify angular gridline positions in degrees.
+Fill the area enclosed by points given by angle and radius.
+
+  $ax->fill($theta, $r, alpha => 0.3);
+
+=head2 set_theta_zero_location
+
+=for ref
+
+Set where the angle 0 is: 'E' (default), 'N', 'W' or 'S'.
+
+  $ax->set_theta_zero_location('N');
+
+=head2 set_theta_direction
+
+=for ref
+
+Set the direction of increasing angles: 1 counterclockwise (default), -1 clockwise.
+
+  $ax->set_theta_direction(-1);
+
+=head2 set_thetagrids
+
+=for ref
+
+Set the angles of the radial grid lines, in degrees.
+
+  $ax->set_thetagrids([0, 90, 180, 270]);
+
+=head2 set_rmax
+
+=for ref
+
+Set the radius at the outer circle.
+
+  $ax->set_rmax(1);
+
+Set it after the plots: a plot with larger values raises it.
+
+=head2 set_rmin
+
+=for ref
+
+Set the radius at the center (default 0).
+
+  $ax->set_rmin(-1);
+
+=head2 set_rticks
+
+=for ref
+
+Set the radii of the circles of the grid.
+
+  $ax->set_rticks([0.5, 1]);
+
+=head2 set_rlabel_position
+
+=for ref
+
+Set the angle at which the radius labels are written, in degrees (default 45).
+
+  $ax->set_rlabel_position(90);
+
+=head2 grid
+
+=for ref
+
+Turn the grid on or off (default on).
+
+  $ax->grid(0);
+
+=head2 legend
+
+=for ref
+
+Show the legend of the plots that were given a label.
+
+  $ax->legend;
+
+Its place is fixed.
+
+=head2 set_title
+
+=for ref
+
+Set the title of the panel.
+
+  $ax->set_title('Phase locking');
+
+=head2 set_xlabel
+
+=for ref
+
+Keep a label for x; a polar panel does not draw it.
+
+  $ax->set_xlabel('phase');
+
+=head2 set_ylabel
+
+=for ref
+
+Keep a label for y; a polar panel does not draw it.
+
+  $ax->set_ylabel('power');
+
+=head2 set_facecolor
+
+=for ref
+
+Set the background color of the panel, as [r, g, b] in 0..1.
+
+  $ax->set_facecolor([0.92, 0.92, 0.95]);
+
+=head2 draw
+
+=for ref
+
+Draw the panel with a drawing backend; the figure calls this.
+
+  $ax->draw($driver);
 
 =cut

@@ -312,7 +312,7 @@ PDL::Graphics::Cairo - matplotlib-inspired 2D plotting for PDL using Cairo
 
 =head1 VERSION
 
-0.42
+0.43
 
 =head1 SYNOPSIS
 
@@ -364,20 +364,129 @@ plot types:
   axvspan/hspan Shaded span regions
   annotate      Arrow annotation
 
-=head2 figure(%opts)
+=head1 FUNCTIONS
 
-  my $fig = figure(width => 800, height => 600);
-  my $fig = figure(figsize => [800, 600]);
+=head2 figure
 
-=head2 subplots($nrows, $ncols, %opts)
+=for ref
+
+Make a figure of a given size.
+
+  my $fig = figure(width => 800, height => 600);      # px, the default
+  my $fig = figure(figsize => [8, 6]);                # inches, 96 px each
+
+=head2 subplots
+
+=for ref
+
+Make a figure with a grid of panels, and return it with its panels.
 
   my ($fig, $ax)        = subplots();
-  my ($fig, $ax1, $ax2) = subplots(1, 2, figsize => [1200, 400]);
-  my ($fig, @rows)      = subplots(2, 3);   # $rows[$r][$c]
+  my ($fig, $ax1, $ax2) = subplots(1, 2, figsize => [12, 4]);
+  my ($fig, @rows)      = subplots(2, 3);             # $rows[$r][$c]
 
-=head2 imread($path)
+With one row or one column the panels are a list, with more they are one array ref per row.
+The options are those of L</figure>.
 
-Load an image as a [H,W,3] float32 PDL ndarray (row 0 = top).
+=head2 subplot_mosaic
+
+=for ref
+
+Make a figure with panels laid out as letters in a string.
+
+  my ($fig, %ax) = subplot_mosaic("AB\nCC", width => 800, height => 600);
+  $ax{C}->line($x, $y);
+
+The other options are those of C<subplot_mosaic> in L<PDL::Graphics::Cairo::Figure>.
+
+=head2 imread
+
+=for ref
+
+Read an image file as an ndarray of dims (rows, columns, 3), row 0 at the top.
+
+  my $img = imread('photo.png');
+  $ax->imshow($img);
+
+The values are float, 0..1. It reads with L<PDL::IO::PNG>, L<PDL::IO::Image> or
+L<PDL::IO::Pic>, the first that is installed.
+
+=head2 style
+
+=for ref
+
+Choose a set of colors and settings for the figures made afterwards.
+
+  style('ggplot');
+
+The names: default ggplot seaborn seaborn-v0_8 dark_background bmh fivethirtyeight grayscale
+tableau-colorblind10.
+
+=head2 rcParams
+
+=for ref
+
+Return or set a setting that applies to all figures.
+
+  my $font = rcParams('font.family');
+  rcParams('font.family' => 'Noto Sans CJK JP');
+
+The drawing uses C<font.family>, C<axes.facecolor> and the color cycle that L</style> sets.
+
+=head2 ListedColormap
+
+=for ref
+
+Make a colormap from an array ref of colors.
+
+  my $cmap = ListedColormap(['black', '#0066ff', [1, 1, 1]]);
+
+This and the normalizers below are described in L<PDL::Graphics::Cairo::ListedColormap>.
+
+=head2 Normalize
+
+=for ref
+
+Make an object that maps values linearly to 0..1.
+
+  my $norm = Normalize(vmin => 0, vmax => 100, clip => 1);
+  my $t    = $norm->call(25);      # 0.25
+
+=head2 LogNorm
+
+=for ref
+
+Make an object that maps values to 0..1 on a logarithmic scale.
+
+  my $norm = LogNorm(vmin => 0.001, vmax => 1);
+
+=head2 BoundaryNorm
+
+=for ref
+
+Make an object that maps values to 0..1 by the interval they fall in.
+
+  my $norm = BoundaryNorm(boundaries => [0, 1, 5, 10]);
+
+=head2 TwoSlopeNorm
+
+=for ref
+
+Make an object that maps values to 0..1 with a center at 0.5.
+
+  my $norm = TwoSlopeNorm(vmin => -10, vcenter => 0, vmax => 20);
+
+=head2 new
+
+=for ref
+
+Make a figure; the same as the function figure.
+
+  my $fig = PDL::Graphics::Cairo->new(width => 800, height => 600);
+
+The methods of the figure and of its panels are described in
+L<PDL::Graphics::Cairo::Figure>, L<PDL::Graphics::Cairo::Axes> and
+L<PDL::Graphics::Cairo::PolarAxes>.
 
 =head1 GNUPLOT COMPATIBILITY
 

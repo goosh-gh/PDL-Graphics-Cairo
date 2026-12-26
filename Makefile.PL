@@ -1,6 +1,7 @@
 use strict;
 use warnings;
 use ExtUtils::MakeMaker;
+use PDL::Core::Dev;
 
 # macOSかどうか判定
 my $is_mac = ($^O eq 'darwin');
@@ -12,6 +13,10 @@ WriteMakefile(
     ABSTRACT_FROM    => 'lib/PDL/Graphics/Cairo.pm',
     LICENSE          => 'perl_5',
     MIN_PERL_VERSION => '5.016',
+    CONFIGURE_REQUIRES => {
+        'ExtUtils::MakeMaker' => '0',
+        'PDL'                 => '2.0',
+    },
     PREREQ_PM => {
         'PDL'        => '2.0',
         'Moo'        => '2.0',
@@ -77,13 +82,15 @@ PNGNOTE
 # ------------------------------------------------------------------
 # postamble: pdlcairo_viewer のビルドは退役（ドライバ一本化）。
 # macOS ネイティブ表示は giza_server ('gs') に集約したため、ここでは
-# 何もビルドしない。src/osx/pdlcairo_viewer.m は可逆性のため残置。
-# 復活させたい場合は下のヒアドキュメント本体を return すればよい。
+# ビューアをビルドしない。src/osx/pdlcairo_viewer.m は可逆性のため残置。
+# 復活させたい場合は下のヒアドキュメント本体も返せばよい。
+# 返しているのは、関数を PDL シェルの help と apropos に登録する行
+# (pdldoc_add。PDL 2.105 から。古い PDL では登録しないだけ)。
 # ------------------------------------------------------------------
 {
     package MY;
     sub postamble {
-    return '';   # retired: no pdlcairo_viewer build
+    return PDL::Core::Dev->can('pdldoc_add') ? PDL::Core::Dev::pdldoc_add() : '';
 
     # --- 旧ビルドフラグメント（復活用に保存） ---------------------------
     # return '' unless $is_mac;
