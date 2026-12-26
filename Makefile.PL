@@ -8,7 +8,7 @@ my $is_mac = ($^O eq 'darwin');
 
 WriteMakefile(
     NAME             => 'PDL::Graphics::Cairo',
-    AUTHOR           => 'Shugo Suwazono  <zvb10512@nifty.ne.jp>',
+    AUTHOR           => 'goosh_cpan <goosh@cpan.org>',
     VERSION_FROM     => 'lib/PDL/Graphics/Cairo.pm',
     ABSTRACT_FROM    => 'lib/PDL/Graphics/Cairo.pm',
     LICENSE          => 'perl_5',
